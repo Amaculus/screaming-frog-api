@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Fixed structured-data decoding for JSON-LD and Microdata whose gzip stream crosses a Java block-data record. SF stores `SERIALISED_STRUCTURED_DATA` as a Java `ObjectOutputStream`, which cuts block data into records of at most 1024 bytes and writes a record header inside the gzip bytes; the parser inflated the raw bytes, so any document over roughly 1 KB compressed failed and was dropped without a trace. A typical Yoast or RankMath `@graph` is larger than that: on one real crawl, 845 of 930 pages read as having no JSON-LD and the homepage reported `Total Types = 0` while it carried Organization, WebSite and BreadcrumbList. The blob is now walked as a Java stream (enums name each document's format, block records are joined before decoding), and a stream only counts when zlib reaches its end. `structured_data_all` and `structured_data_missing` carry a new `Decode Errors` column counting what could not be decoded, `structured_data_missing` no longer lists a page whose stored data failed to decode, and each tab read logs a warning with the number of affected URLs. `DUCKDB_EXPORT_SCHEMA_VERSION` is now 3, so cached structured-data tabs rebuild.
+
 ## 0.3.0 (2026-12-01)
 - Added native SEO Spider 25.1 SQLite crawl support across `.dbseospider` archives, raw SQLite files, project/results directories, DB IDs and CLI-converted `.seospider` sources.
 - Added `Crawl.from_sqlite()` and `SQLiteBackend`, reusing the existing mapped analyses, filters, serialized-field decoders and lazy/eager DuckDB export paths without requiring Java for SQLite reads.
