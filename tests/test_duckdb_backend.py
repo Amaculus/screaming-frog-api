@@ -994,6 +994,26 @@ def test_from_duckdb_requires_namespace_when_file_contains_multiple_crawls(tmp_p
         Crawl.from_duckdb(str(target))
 
 
+def test_duckdb_describes_derby_reports_without_materializing_rows(tmp_path: Path) -> None:
+    from screamingfrog.backends.derby_backend import DerbyBackend
+
+    target = tmp_path / "metadata-only.duckdb"
+    ensure_duckdb_cache(target, source_label="metadata-test", source_fingerprint="metadata-test")
+    source = DerbyBackend.__new__(DerbyBackend)
+    # No connection: any attempt to read rows fails this metadata-only check.
+    source._mapping = {
+        "internal_all.csv": [{"csv_column": "Address"}, {"csv_column": "Status Code"}],
+        "all_inlinks.csv": [{"csv_column": "Source"}, {"csv_column": "Destination"}],
+    }
+    with Crawl.from_duckdb(str(target)) as crawl:
+        crawl._backend.configure_lazy_source(source, source_label="metadata-test")
+        assert crawl.tab_columns("internal") == ["Address", "Status Code"]
+        assert crawl.tab_columns("all_inlinks") == ["Source", "Destination"]
+        assert crawl.tab_columns("unknown") == []
+        assert resolve_relation_name(crawl._backend.conn, "tab", "internal_all") is None
+        assert not _helper_relation_ready(crawl._backend.conn, "links_core")
+
+
 def test_duckdb_backend_can_lazy_materialize_internal_tab_from_empty_cache(tmp_path: Path) -> None:
     crawl = Crawl(FakeDuckExportBackend())
     target = tmp_path / "crawl-empty.duckdb"

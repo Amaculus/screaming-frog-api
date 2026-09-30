@@ -376,6 +376,39 @@ def test_count_applies_internal_clause_and_filters() -> None:
     assert cursor.fetchone_called == 1
 
 
+def test_tab_select_skips_unrequested_extraction_and_preserves_duplicate_rows(monkeypatch) -> None:
+    cursor = _FakeCursor(["ENCODED_URL"], [("https://example.com/source",)] * 2)
+    backend = DerbyBackend.__new__(DerbyBackend)
+    backend._conn = _FakeConnection(cursor)
+    backend._mapping = {"all_inlinks.csv": [
+        {"csv_column": "Source", "db_column": "ENCODED_URL", "db_table": "APP.LINKS"},
+        {"csv_column": "Extractor 1", "db_column": "SRC_ID", "db_table": "APP.LINKS",
+         "multi_row_extract": {"table": "APP.CUSTOM_EXTRACTION"}},
+    ]}
+    def unexpected(*args, **kwargs):
+        raise AssertionError("Unselected extraction must not run")
+    monkeypatch.setattr(derby_backend, "_extract_multi_row_value", unexpected)
+    rows = list(backend.tab_select("all_inlinks", ["Source", "Unknown"]))
+    assert rows == [{"Source": "https://example.com/source", "Unknown": None}] * 2
+    assert cursor.executed_sql == "SELECT ENCODED_URL FROM APP.LINKS"
+
+
+def test_tab_select_keeps_unselected_filter_columns() -> None:
+    cursor = _FakeCursor(["ENCODED_URL", "RESPONSE_CODE"], [("https://example.com/gone", 404)])
+    backend = DerbyBackend.__new__(DerbyBackend)
+    backend._conn = _FakeConnection(cursor)
+    backend._mapping = {"internal_all.csv": [
+        {"csv_column": "Address", "db_column": "ENCODED_URL", "db_table": "APP.URLS"},
+        {"csv_column": "Status Code", "db_column": "RESPONSE_CODE", "db_table": "APP.URLS"},
+    ]}
+    assert list(backend.tab_select("internal_all", ["Address"], filters={"Status Code": 404}, limit=1)) == [
+        {"Address": "https://example.com/gone"}
+    ]
+    assert "RESPONSE_CODE = ?" in cursor.executed_sql
+    assert "FETCH FIRST 1 ROWS ONLY" in cursor.executed_sql
+    assert cursor.executed_params == [404]
+
+
 def test_get_tab_skips_null_literal_projection_columns() -> None:
     cursor = _FakeCursor(
         ["ENCODED_URL"],

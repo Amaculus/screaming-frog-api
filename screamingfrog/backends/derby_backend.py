@@ -921,12 +921,21 @@ class DerbyBackend(CrawlBackend):
     def list_tabs(self) -> list[str]:
         return sorted(_normalize_tab_name(name) for name in self._mapping.keys())
 
+    def tab_columns(self, tab_name: str) -> list[str]:
+        """Describe mapped columns without reading or materializing report rows."""
+        key = _normalize_tab_name(tab_name)
+        columns = _tab_columns(self._mapping, key)
+        if not columns:
+            columns = _tab_columns(self._mapping, f"{key.removesuffix('.csv')}_all.csv")
+        return columns
+
     def get_tab(
         self, tab_name: str, filters: Optional[dict[str, Any]] = None
     ) -> Iterator[dict[str, Any]]:
         filters = dict(filters or {})
         gui_filter = filters.pop("__gui__", None)
         row_limit = filters.pop("__limit__", None)
+        selected_columns = filters.pop("__columns__", None)
         normalized = _normalize_tab_name(tab_name)
         if normalized in _CHAIN_TAB_KEYS:
             yield from _iter_with_limit(self._get_chain_tab(normalized, filters), row_limit)
@@ -969,6 +978,12 @@ class DerbyBackend(CrawlBackend):
             return
         if not entries:
             raise ValueError(f"No columns mapped for tab: {tab_name}")
+        # Projection must happen before SQL/extraction work. Keep the full row
+        # for filtered reports whose predicates may depend on unselected fields.
+        if selected_columns is not None and not filters and not gui_defs:
+            selected_names = set(selected_columns)
+            entries = [entry for entry in entries if entry.get("csv_column") in selected_names]
+            supplementary = [entry for entry in supplementary if entry.get("csv_column") in selected_names]
         select_items: list[str] = []
         csv_columns: list[str] = []
         entry_indexes: list[int | None] = []
@@ -1489,6 +1504,7 @@ class DerbyBackend(CrawlBackend):
     ) -> Iterator[dict[str, Any]]:
         selected = tuple(str(column) for column in columns)
         active_filters = dict(filters or {})
+        active_filters["__columns__"] = selected
         if limit is not None:
             active_filters["__limit__"] = max(0, int(limit))
         for row in self.get_tab(tab_name, filters=active_filters):
