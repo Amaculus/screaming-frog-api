@@ -331,8 +331,7 @@ class DerbyBackend(CrawlBackend):
         self._db_root = self._resolve_db_root()
         self._mapping = _load_mapping(mapping_path)
         self._table, self._column_map = _resolve_internal_mapping(self._mapping)
-        self._derby_jars = resolve_derby_jars(derby_jar)
-        self._conn = _connect_derby(self._db_root, self._derby_jars)
+        self._conn = self._open_connection(derby_jar)
         try:
             self._internal_columns = _fetch_column_names(self._conn, self._table)
             self._internal_is_internal_col = _resolve_column_name(
@@ -380,6 +379,10 @@ class DerbyBackend(CrawlBackend):
             except Exception:
                 pass
             raise
+
+    def _open_connection(self, derby_jar: str | None):
+        self._derby_jars = resolve_derby_jars(derby_jar)
+        return _connect_derby(self._db_root, self._derby_jars)
 
     def get_internal(self, filters: Optional[dict[str, Any]] = None) -> Iterator[InternalPage]:
         table_alias = "sf_internal"
@@ -3848,6 +3851,8 @@ def _preferred_tables(table_counts: dict[str, int]) -> list[str]:
 
 def _fetch_existing_tables(conn) -> frozenset[str]:
     """Return uppercase SCHEMA.TABLE names for every base table in the Derby database."""
+    if hasattr(conn, "existing_tables"):
+        return conn.existing_tables()
     try:
         cursor = conn.cursor()
         cursor.execute(

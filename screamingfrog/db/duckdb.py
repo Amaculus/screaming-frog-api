@@ -111,7 +111,11 @@ def export_duckdb_from_derby(
 ) -> Path:
     from screamingfrog.backends.derby_backend import DerbyBackend
 
-    backend = DerbyBackend(db_path, mapping_path=mapping_path, derby_jar=derby_jar)
+    from screamingfrog.backends.sqlite_backend import SQLiteBackend
+    from screamingfrog.db.sqlite import is_native_sqlite_source
+
+    source_class = SQLiteBackend if is_native_sqlite_source(Path(db_path)) else DerbyBackend
+    backend = source_class(db_path, mapping_path=mapping_path, derby_jar=derby_jar)
     label = source_label or str(Path(db_path).resolve())
     try:
         return export_duckdb_from_backend(
@@ -127,6 +131,15 @@ def export_duckdb_from_derby(
         )
     finally:
         backend.close()
+
+
+def export_duckdb_from_sqlite(db_path: str, duckdb_path: str | Path, **kwargs: Any) -> Path:
+    """Export a native SQLite crawl using the same options as the Derby exporter."""
+    from screamingfrog.db.sqlite import is_native_sqlite_source
+
+    if not is_native_sqlite_source(Path(db_path)):
+        raise ValueError("Expected a native SEO Spider SQLite crawl")
+    return export_duckdb_from_derby(db_path, duckdb_path, **kwargs)
 
 
 def export_duckdb_from_db_id(
@@ -491,6 +504,9 @@ def export_duckdb_from_backend(
             backend,
             relation_tables,
             namespace=normalized_namespace,
+        )
+        fast_raw_objects += _try_sqlite_fast_export_raw_tables(
+            conn, backend, relation_tables, namespace=normalized_namespace,
         )
         for export_name, kind, relation_name in fast_raw_objects:
             if (kind, export_name) in exported_keys:
@@ -1926,6 +1942,54 @@ def _list_helper_relations(conn: Any, *, namespace: str | None = None) -> list[s
     return [f"{row[0]}.{row[1]}" for row in cursor.fetchall()]
 
 
+def _try_sqlite_fast_export_raw_tables(conn, backend, tables, *, namespace=None):
+    """Use DuckDB's installed native scanner, with the portable row path as fallback."""
+    from screamingfrog.backends.sqlite_backend import SQLiteBackend
+    if not isinstance(backend, SQLiteBackend) or not tables or os.environ.get("SF_DUCKDB_SQLITE_FAST_EXPORT", "1") == "0":
+        return []
+    # Do not download extensions implicitly. Offline installations retain parity.
+    installed = conn.execute("SELECT installed FROM duckdb_extensions() WHERE extension_name='sqlite_scanner'").fetchone()
+    if not installed or not installed[0]:
+        return []
+    alias = "sf_sqlite_" + uuid.uuid4().hex
+    exports = []
+    attached = False
+    try:
+        conn.execute("LOAD sqlite")
+        path = str(backend._db_root).replace("'", "''")
+        conn.execute(f"ATTACH '{path}' AS {alias} (TYPE SQLITE, READ_ONLY)")
+        attached = True
+        for raw_name in tables:
+            export_name = _normalize_export_name("raw", raw_name)
+            table = str(raw_name).split(".")[-1].strip('"')
+            relation = _raw_relation_name(export_name, namespace=namespace)
+            try:
+                _assert_safe_relation(relation)
+                cursor = backend._conn.cursor()
+                try:
+                    cursor.execute('PRAGMA table_info(' + _quote_identifier(table) + ')')
+                    columns = cursor.fetchall()
+                finally:
+                    cursor.close()
+                if not columns:
+                    continue
+                projection = ', '.join(_quote_identifier(row[1]) + ' AS ' + _quote_identifier(row[1].upper()) for row in columns)
+                source = alias + '.' + _quote_identifier(table)
+                if not conn.execute(f"SELECT EXISTS(SELECT 1 FROM {source})").fetchone()[0]:
+                    continue
+                # CTAS is atomic: a conversion failure leaves the row fallback usable.
+                conn.execute(f"CREATE OR REPLACE TABLE {relation} AS SELECT {projection} FROM {source}")
+                exports.append((export_name, "raw", relation))
+            except Exception:
+                logger.debug("SQLite scanner fell back for %s", table, exc_info=True)
+    except Exception:
+        logger.debug("SQLite scanner unavailable; using portable export", exc_info=True)
+    finally:
+        if attached:
+            conn.execute(f"DETACH {alias}")
+    return exports
+
+
 def _raw_relation_name(raw_name: str, *, namespace: str | None = None) -> str:
     normalized_namespace = _normalize_namespace(namespace)
     upper = str(raw_name).strip().upper()
@@ -2143,7 +2207,12 @@ def _source_fingerprint(path: Path) -> str:
     target = path.resolve()
     if target.is_file():
         stat = target.stat()
-        return f"file:{stat.st_size}:{stat.st_mtime_ns}"
+        fingerprint = f"file:{stat.st_size}:{stat.st_mtime_ns}"
+        wal = Path(str(target) + "-wal")
+        if wal.is_file():
+            wal_stat = wal.stat()
+            fingerprint += f":wal:{wal_stat.st_size}:{wal_stat.st_mtime_ns}"
+        return fingerprint
 
     # Directory mtimes change when an ignored cache/WAL is created, so only
     # source-file metadata participates in the fingerprint.

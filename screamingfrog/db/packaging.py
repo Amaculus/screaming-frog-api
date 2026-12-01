@@ -4,7 +4,8 @@ import os
 import shutil
 import tempfile
 import zipfile
-from contextlib import nullcontext
+import sqlite3
+from contextlib import nullcontext, closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -27,12 +28,31 @@ def pack_dbseospider(project_dir: str | Path, output_file: str | Path) -> Path:
         output_path = output_path.with_suffix(".dbseospider")
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for path in project_path.rglob("*"):
-            if path.is_dir():
-                continue
-            rel_path = path.relative_to(project_path)
-            archive.write(path, rel_path.as_posix())
+    from screamingfrog.db.sqlite import find_sqlite_db
+
+    sqlite_db = find_sqlite_db(project_path)
+    # A live SQLite database may have committed data only in its WAL. Copying
+    # these files independently can produce a torn archive. Backup reads a
+    # consistent committed snapshot and folds the WAL into the archived sql.
+    with tempfile.TemporaryDirectory(prefix="sf_pack_", dir=output_path.parent) as temp_dir:
+        temp_root = Path(temp_dir)
+        snapshot = Path(temp_dir) / "sql"
+        packed = temp_root / "crawl.dbseospider"
+        if sqlite_db is not None:
+            with closing(sqlite3.connect(sqlite_db.resolve().as_uri() + "?mode=ro", uri=True)) as source:
+                with closing(sqlite3.connect(snapshot)) as destination:
+                    source.backup(destination)
+        with zipfile.ZipFile(packed, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for path in project_path.rglob("*"):
+                if path.is_dir() or path.resolve() == output_path.resolve() or path.resolve().is_relative_to(temp_root.resolve()):
+                    continue
+                if path.name in {"sf_project_lock", "sf_project_lock_holder.json"}:
+                    continue
+                if sqlite_db is not None and path in {Path(str(sqlite_db) + "-wal"), Path(str(sqlite_db) + "-shm")}:
+                    continue
+                rel_path = path.relative_to(project_path)
+                archive.write(snapshot if path == sqlite_db else path, rel_path.as_posix())
+        os.replace(packed, output_path)
     return output_path
 
 

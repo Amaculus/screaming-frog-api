@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-01)
+- Added native SEO Spider 25.1 SQLite crawl support across `.dbseospider` archives, raw SQLite files, project/results directories, DB IDs and CLI-converted `.seospider` sources.
+- Added `Crawl.from_sqlite()` and `SQLiteBackend`, reusing the existing mapped analyses, filters, serialized-field decoders and lazy/eager DuckDB export paths without requiring Java for SQLite reads.
+- Preserved older Derby archives and legacy CSV-shaped SQLite stores. Native sources are selected by contents rather than extension.
+- Added read-only SQLite access, WAL-aware cache fingerprints, reusable indexed archive snapshots and SQL dialect adaptation for shared mappings.
+- Added deferred SQLite reads for new DuckDB caches, native SQLite scanner exports with offline fallback, cached SQL translation and native text casts.
+- Added WAL-safe, atomic SQLite archive packaging; relative snapshot-cache paths and failed deferred initialization are covered by regression tests.
+- Avoided unused Derby report extraction and metadata materialization for projected queries.
+
 - Fixed Derby select-list qualification when a GUI filter adds a join, so filters joining a table that also carries `ENCODED_URL` (`APP.DUPLICATES_TITLE`, `APP.DUPLICATES_META_DESCRIPTION`, `APP.HTML_VALIDATION_DATA`, `APP.URL_INSPECTION`) no longer raise `SQLSyntaxErrorException: Column name 'ENCODED_URL' is in more than one table in the FROM list`. Affects Page Titles / Meta Description `Duplicate` and `Outside <head>`, Canonicals `Outside <head>` / `Contains Fragment URL` / `Invalid Attribute In Annotation`, Hreflang `Outside <head>`, and the Structured Data Rich Result / Validation filters. `tab_count()` applies the same qualification to entry-derived `WHERE` columns, so `.count()` and `.collect()` agree for joined GUI filters.
 - Fixed redirect destinations on crawls where response headers were not stored by resolving HTTP redirect targets from `APP.LINKS` `LINK_TYPE = 15`, preventing ordinary 3xx rows from being reported as self-redirects. Also fixed extract-backed internal projections so fields such as `Redirect URL`, `Folder Depth`, pixel widths, and custom extraction columns do not leak their raw input columns.
 - Exposed `PageSpeedAuditMissingError` from the package root and from a new backend-free `screamingfrog.exceptions` module, so a consumer can catch a stale-audit-mapping failure without importing `screamingfrog.backends.derby_backend` (which pulls in the Derby/JPype stack) and without matching on `type(exc).__name__`. The class is unchanged and the existing import path still works.

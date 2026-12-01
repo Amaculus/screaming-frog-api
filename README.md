@@ -7,25 +7,51 @@ Public alpha is focused on DB-backed crawl workflows:
 - access all `628` mapped export/report surfaces
 - run sitewide page and link queries, raw SQL, crawl diff, and chain analysis
 - convert `.seospider` crawls into queryable DB-backed workflows
-- use DuckDB as the default analysis engine, with Derby as the crawl source-of-truth
+- use DuckDB as the default analysis engine, with Derby or native SQLite as the crawl source-of-truth
 
 See `methods.md` for a complete method-level API reference.
 
 ## Public alpha status
 - `601 / 628` tabs fully mapped
 - `15,490 / 15,589` fields mapped
-- current `main` passes `291` tests (`2` skipped live/optional tests)
+- Regression coverage includes Derby, native SQLite, legacy SQLite and DuckDB workflows.
 
 ## Known limitations
 - JavaScript redirect classification and relative-canonical detection require crawl signals that are not available in every Derby schema.
 - Some hreflang edge cases still do not have exact Derby parity (`incorrect language-code` cases).
 - `.seospider` conversion requires a local Screaming Frog CLI install.
+- The shared mappings are not exact GUI parity: the controlled 25.1 crawl comparison found incomplete redirect/error/canonical indexability classifications, non-HTML rows in some HTML report tabs, and incomplete structured-data type totals. Native SQLite support preserves the existing mapped behavior; raw tables expose the stored source data.
 
 ## File Compatibility
-- `.dbseospider` files are Screaming Frog DB-mode crawl archives backed by Apache Derby. They are ZIP archives containing a Derby database, not SQLite files, so SQLite tools will report that they are not valid databases.
-- `.db` / `.sqlite` files are loaded with the legacy SQLite backend. Screaming Frog's current DB-mode crawls should generally be loaded as `.dbseospider`, DB crawl IDs, or ProjectInstanceData Derby directories instead.
-- `.seospider` files are desktop crawl files. This library loads them by asking the local Screaming Frog CLI to convert/export them; it does not parse `.seospider` directly.
-- The library is developed against modern DB-mode Screaming Frog crawls, including version 20.x-era `.dbseospider` / ProjectInstanceData Derby stores. Very old crawl formats or manually extracted partial folders may be missing tables or columns; in those cases use `csv_fallback=True` or export CSVs from the desktop app.
+- `.dbseospider` is a ZIP container. Older crawls contain Apache Derby; SEO Spider 25.1 exports contain SQLite at `results_*/sql`, optionally with WAL sidecars. The library detects the contents, not the extension. Do not open the ZIP itself with `sqlite3`.
+- Native SQLite `sql` files, `.sqlite`/`.db` files, project/results directories, and DB crawl IDs are supported. `Crawl.load()` defaults native sources to lazy DuckDB analysis; `dbseospider_backend="sqlite"` or `"native"` reads the source directly.
+- Legacy SQLite databases with CSV-shaped `internal` tables retain their existing backend.
+- `.seospider` remains a separate binary format; conversion requires a local Screaming Frog CLI. The resulting Derby or SQLite project is detected automatically.
+- Native SQLite reads use Python's standard `sqlite3` module, without starting Java. Archives use reusable, content-addressed SQLite snapshots; source databases are opened read-only, including committed WAL contents.
+- SQLite uses the existing mapped reports, filters, BLOB decoders, link/chain analysis, raw SQL and DuckDB helpers. Existing mapping limitations still apply: fields not collected by the crawl cannot be reconstructed, and newly introduced SEO Spider tabs are not automatically mapped. New tables remain accessible through `crawl.raw()` / `crawl.sql()`.
+
+```python
+from screamingfrog import Crawl
+
+# Works for both older Derby archives and new SQLite archives.
+with Crawl.load("crawl.dbseospider") as crawl:
+    print(crawl.internal.count())
+
+# Explicit native SQLite source, bypassing the DuckDB cache and CLI fallback.
+with Crawl.from_sqlite("crawl.dbseospider", backend="sqlite", csv_fallback=False) as crawl:
+    for row in crawl.sql("SELECT encoded_url, response_code FROM urls LIMIT 5"):
+        print(row)
+```
+
+SQLite performance options:
+
+- New default DuckDB caches are deferred until analytics need them. Counts, filtered page reads, samples and projections can read SQLite directly. Existing caches and explicit eager exports retain their normal behavior.
+- Archive snapshots include analytical indexes for statuses, internal pages, content types and link traversal. Only private snapshots are indexed; original crawls are unchanged. Snapshots persist after closing and can be deleted when unused. Set `SCREAMINGFROG_SQLITE_CACHE_DIR` to choose their directory, or `SF_SQLITE_ARCHIVE_CACHE=0` for temporary extraction cleaned on close.
+- Raw DuckDB imports use the native SQLite scanner when installed (`INSTALL sqlite` in DuckDB); the library never downloads it implicitly. Missing extensions or unsupported table values fall back to portable row imports. Set `SF_DUCKDB_SQLITE_FAST_EXPORT=0` to force the portable path.
+- Shared SQL translations are cached and Derby `CHAR(...)` conversions use native SQLite casts.
+
+Raw native SQLite results normalize column names to uppercase, matching Derby.
+Both `APP.URLS` and SQLite's `urls` notation work for shared SQL queries.
 
 ## Quick start
 
@@ -51,13 +77,13 @@ crawl = Crawl.load("./crawl.db")
 # DuckDB analytics cache
 crawl = Crawl.load("./crawl.duckdb")
 
-# Derby .dbseospider archive -> auto-promotes into a sibling DuckDB cache by default
+# Derby or SQLite .dbseospider archive -> auto-promotes into a sibling DuckDB cache by default
 crawl = Crawl.load("./crawl.dbseospider")
 
 # Screaming Frog .seospider crawl (default: convert to DB + DuckDB-backed analysis)
 crawl = Crawl.load("./crawl.seospider")
 
-# Disable .dbseospider materialization (still uses Derby from ProjectInstanceData)
+# Disable .dbseospider materialization (still uses the native database from ProjectInstanceData)
 crawl = Crawl.load(
     "./crawl.seospider",
     materialize_dbseospider=False,
@@ -98,15 +124,15 @@ crawl = Crawl.load(latest.db_id, source_type="db_id")
 
 ### Loader notes
 - `.dbseospider`, DB crawl IDs, and `.seospider` conversions default to DuckDB-backed analysis.
-- Use `dbseospider_backend="derby"` / `db_id_backend="derby"` / `seospider_backend="derby"` to stay on Derby.
-- `.seospider` defaults to DB conversion (CLI load + Derby source, DuckDB analysis). Use `seospider_backend="csv"` for exports.
+- Use `dbseospider_backend="native"` / `db_id_backend="native"` / `seospider_backend="native"` to read the source directly. The historical `"derby"` option also auto-detects SQLite for compatibility.
+- `.seospider` defaults to DB conversion (CLI load + native source, DuckDB analysis). Use `seospider_backend="csv"` for exports.
 - `.seospider` auto-materializes a `.dbseospider` file next to the crawl (overwrite default).
 - Set `materialize_dbseospider=False` to avoid creating the `.dbseospider` cache file.
 - Set `dbseospider_overwrite=False` to reuse an existing `.dbseospider` cache.
 - DB conversion can temporarily set `storage.mode=DB` in `spider.config` (set `ensure_db_mode=False` to skip).
-- Internal DB crawl directories (e.g. `ProjectInstanceData/.../results_.../sql`) load via Derby.
+- Internal DB crawl directories (e.g. `ProjectInstanceData/.../results_.../sql`) auto-detect Derby directories or SQLite files.
 - DB crawl IDs can force CSV exports with `db_id_backend="csv"`.
-- DuckDB cache refresh defaults to `duckdb_if_exists="auto"` and rebuilds only when the Derby source changed.
+- DuckDB cache refresh defaults to `duckdb_if_exists="auto"` and rebuilds only when the source changed (including SQLite WAL changes).
 - Set `SCREAMINGFROG_CLI` if the CLI executable is not in a standard install path.
 - CLI exports default to the `Internal:All` tab unless `export_tabs` is provided.
 - `export_profile="kitchen_sink"` uses bundled export lists captured from the SF UI.
@@ -249,7 +275,7 @@ Notes:
 - CSV backend exposes any `*.csv` in the export folder.
 - Derby backend exposes tabs mapped in `schemas/mapping.json` (or `SCREAMINGFROG_MAPPING`).
 - Hybrid Derby+CSV fallback is enabled by default for `Crawl.load` and will export missing tabs on demand.
-- SQLite backend supports only a small set of high-value tabs (response codes, titles, meta description, internal_all).
+- The legacy CSV-shaped SQLite backend supports only a small set of high-value tabs (response codes, titles, meta description, internal_all).
 - For exact GUI filter behavior, use CSV exports (e.g., `export_profile="kitchen_sink"`).
 - Derby now natively supports `Response Codes > Internal Redirect Chain` and `Hreflang > Not Using Canonical`.
 - HTTP canonical/rel fields in Derby are parsed from `HTTP_RESPONSE_HEADER_COLLECTION` when present.

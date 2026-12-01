@@ -14,11 +14,13 @@ from screamingfrog.backends import (
     CrawlBackend,
     DatabaseBackend,
     DerbyBackend,
+    SQLiteBackend,
     DuckDBBackend,
     HybridBackend,
 )
 from screamingfrog.backends.duckdb_backend import _INTERNAL_COMMON_FIELD_NAMES
 from screamingfrog.backends.hybrid_backend import FallbackConfig
+from screamingfrog.db.sqlite import is_native_sqlite_source
 from screamingfrog.db.derby import find_derby_db_root
 from screamingfrog.db.duckdb import (
     DEFAULT_DUCKDB_HELPERS,
@@ -863,7 +865,7 @@ class Crawl:
 
     @classmethod
     def from_database(cls, db_path: str) -> "Crawl":
-        return cls(DatabaseBackend(db_path))
+        return cls(SQLiteBackend(db_path) if is_native_sqlite_source(Path(db_path)) else DatabaseBackend(db_path))
 
     @classmethod
     def from_duckdb(cls, db_path: str, *, namespace: str | None = None) -> "Crawl":
@@ -896,13 +898,21 @@ class Crawl:
         overwrite: bool = False,
     ) -> "Crawl":
         mode = backend.strip().lower()
-        if mode not in {"duckdb", "derby"}:
-            raise ValueError("from_derby backend must be 'duckdb' or 'derby'")
+        if mode not in {"duckdb", "derby", "sqlite", "native"}:
+            raise ValueError("Crawl backend must be 'duckdb', 'native', 'sqlite', or 'derby'")
         if mode == "duckdb":
             target = Path(duckdb_path) if duckdb_path else _default_duckdb_cache_path(db_path)
             load_tables = _duckdb_load_tables(duckdb_tables)
             load_tabs = _duckdb_load_tabs(duckdb_tabs)
             source_label = str(Path(db_path).resolve())
+            if (not load_tables and not load_tabs and duckdb_if_exists == "auto"
+                    and not target.exists() and is_native_sqlite_source(Path(db_path))):
+                from screamingfrog.backends.deferred_sqlite import DeferredSQLiteBackend
+                return cls(DeferredSQLiteBackend(
+                    target, _get_cached_derby_source_backend(str(db_path), mapping_path=mapping_path, derby_jar=derby_jar),
+                    source_label=source_label, namespace=duckdb_namespace, if_exists=duckdb_if_exists,
+                    available_tabs=_available_duckdb_source_tabs(mapping_path),
+                ))
             if tuple(load_tables) == () and tuple(load_tabs) == ():
                 exported = ensure_duckdb_cache(
                     target,
@@ -935,7 +945,7 @@ class Crawl:
                 )
             return crawl
 
-        derby = DerbyBackend(db_path, mapping_path=mapping_path, derby_jar=derby_jar)
+        derby = _get_cached_derby_source_backend(db_path, mapping_path=mapping_path, derby_jar=derby_jar)
         if not csv_fallback:
             return cls(derby)
         cache_dir = (
@@ -954,6 +964,17 @@ class Crawl:
             warn=csv_fallback_warn,
         )
         return cls(HybridBackend(derby, fallback))
+
+    @classmethod
+    def from_sqlite(cls, db_path: str, **kwargs: Any) -> "Crawl":
+        """Load a native SEO Spider SQLite crawl; DuckDB analysis is the default.
+
+        Accepts the same options as from_derby, including backend="sqlite" for
+        direct reads, custom mappings, and DuckDB cache/namespace options.
+        """
+        if not is_native_sqlite_source(Path(db_path)):
+            raise ValueError("Expected a native SEO Spider SQLite crawl")
+        return cls.from_derby(db_path, **kwargs)
 
     @classmethod
     def from_seospider(
@@ -1061,6 +1082,14 @@ class Crawl:
             load_tables = _duckdb_load_tables(duckdb_tables)
             load_tabs = _duckdb_load_tabs(duckdb_tabs)
             source_label = str(Path(crawl_path).resolve())
+            if (not load_tables and not load_tabs and duckdb_if_exists == "auto"
+                    and not target.exists() and is_native_sqlite_source(Path(project_dir))):
+                from screamingfrog.backends.deferred_sqlite import DeferredSQLiteBackend
+                return cls(DeferredSQLiteBackend(
+                    target, _get_cached_derby_source_backend(str(project_dir), mapping_path=mapping_path, derby_jar=derby_jar),
+                    source_label=source_label, namespace=duckdb_namespace, if_exists=duckdb_if_exists,
+                    available_tabs=_available_duckdb_source_tabs(mapping_path),
+                ))
             if tuple(load_tables) == () and tuple(load_tabs) == ():
                 exported = ensure_duckdb_cache(
                     target,
@@ -1204,6 +1233,14 @@ class Crawl:
             target = Path(duckdb_path) if duckdb_path else project_dir / "crawl.duckdb"
             load_tables = _duckdb_load_tables(duckdb_tables)
             load_tabs = _duckdb_load_tabs(duckdb_tabs)
+            if (not load_tables and not load_tabs and duckdb_if_exists == "auto"
+                    and not target.exists() and is_native_sqlite_source(Path(project_dir))):
+                from screamingfrog.backends.deferred_sqlite import DeferredSQLiteBackend
+                return cls(DeferredSQLiteBackend(
+                    target, _get_cached_derby_source_backend(str(project_dir), mapping_path=mapping_path, derby_jar=derby_jar),
+                    source_label=crawl_id, namespace=duckdb_namespace, if_exists=duckdb_if_exists,
+                    available_tabs=_available_duckdb_source_tabs(mapping_path),
+                ))
             if tuple(load_tables) == () and tuple(load_tabs) == ():
                 exported = ensure_duckdb_cache(
                     target,
@@ -1333,7 +1370,7 @@ class Crawl:
         if path_obj.is_dir():
             if _looks_like_export_dir(path_obj):
                 return cls.from_exports(str(path_obj))
-            if _looks_like_derby_dir(path_obj):
+            if _looks_like_derby_dir(path_obj) or is_native_sqlite_source(path_obj):
                 return cls.from_derby(
                     str(path_obj),
                     mapping_path=mapping_path,
@@ -1355,12 +1392,12 @@ class Crawl:
                 )
         if path_obj.is_file():
             suffix = path_obj.suffix.lower()
-            if suffix in {".sqlite", ".db"}:
+            if suffix in {".sqlite", ".db"} and not is_native_sqlite_source(path_obj):
                 return cls.from_database(str(path_obj))
             if suffix == ".duckdb":
                 return cls.from_duckdb(str(path_obj), namespace=duckdb_namespace)
-            if suffix == ".dbseospider":
-                if _looks_like_sqlite(path_obj):
+            if suffix == ".dbseospider" or is_native_sqlite_source(path_obj):
+                if _looks_like_sqlite(path_obj) and not is_native_sqlite_source(path_obj):
                     return cls.from_database(str(path_obj))
                 return cls.from_derby(
                     str(path_obj),
@@ -2218,7 +2255,7 @@ class Crawl:
             return cls.from_duckdb(path, namespace=duckdb_namespace)
         if normalized in {"sqlite", "db"}:
             return cls.from_database(path)
-        if normalized in {"derby", "dbseospider"}:
+        if normalized in {"derby", "dbseospider", "native"}:
             return cls.from_derby(
                 path,
                 mapping_path=mapping_path,
@@ -4831,9 +4868,10 @@ def _get_cached_derby_source_backend(
     mapping_path: str | None,
     derby_jar: str | None,
 ) -> DerbyBackend:
-    # Lazy DuckDB backends own their Derby source. Avoid a process-global
+    # Lazy DuckDB backends own their native source. Avoid a process-global
     # connection/extraction cache, which stranded locks and temp directories.
-    return DerbyBackend(
+    source_class = SQLiteBackend if is_native_sqlite_source(Path(db_path)) else DerbyBackend
+    return source_class(
         db_path,
         mapping_path=mapping_path,
         derby_jar=derby_jar,

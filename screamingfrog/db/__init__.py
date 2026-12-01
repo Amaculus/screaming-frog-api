@@ -5,6 +5,7 @@ from .duckdb import (
     export_duckdb_from_backend,
     export_duckdb_from_db_id,
     export_duckdb_from_derby,
+    export_duckdb_from_sqlite,
 )
 from .models import InternalRow
 from .packaging import (
@@ -26,6 +27,7 @@ __all__ = [
     "export_duckdb_from_backend",
     "export_duckdb_from_db_id",
     "export_duckdb_from_derby",
+    "export_duckdb_from_sqlite",
     "list_crawls",
     "pack_dbseospider",
     "pack_dbseospider_from_db_id",
