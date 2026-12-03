@@ -2520,9 +2520,12 @@ class DerbyBackend(CrawlBackend):
             }
             for index in range(6):
                 row[f"Feature-{index + 1}"] = features[index] if index < len(features) else None
+            # Like the Spider: each type once, sorted. One column per occurrence
+            # let repeated types push the others past the last column.
+            listed_types = sorted(unique_types)
             for index in range(17):
                 row[f"Type-{index + 1}"] = (
-                    type_occurrences[index] if index < len(type_occurrences) else None
+                    listed_types[index] if index < len(listed_types) else None
                 )
 
             has_data = bool(blocks)
