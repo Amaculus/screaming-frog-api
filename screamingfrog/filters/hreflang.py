@@ -3,6 +3,36 @@ from __future__ import annotations
 from screamingfrog.filters.registry import FilterDef, register_filter
 
 
+# Hreflang annotations of the filtered page: HTTP header (12) and HTML (13).
+_ANNOTATIONS = (
+    "FROM APP.LINKS l "
+    "JOIN APP.UNIQUE_URLS s ON s.ID = l.SRC_ID "
+    "{joins}"
+    "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (12, 13)"
+)
+_TARGETS = _ANNOTATIONS.format(
+    joins=(
+        "JOIN APP.UNIQUE_URLS d ON d.ID = l.DST_ID "
+        "JOIN APP.URLS t ON t.ENCODED_URL = d.ENCODED_URL "
+    )
+)
+_NON_200_TARGET = (
+    f"EXISTS (SELECT 1 {_TARGETS} AND t.RESPONSE_CODE <> 200 AND t.RESPONSE_CODE > 0)"
+)
+_MISSING_RETURN = (
+    f"EXISTS (SELECT 1 {_TARGETS} AND t.RESPONSE_CODE = 200 "
+    "AND d.ENCODED_URL <> s.ENCODED_URL "
+    "AND NOT EXISTS (SELECT 1 FROM APP.LINKS r "
+    "JOIN APP.UNIQUE_URLS rs ON rs.ID = r.SRC_ID "
+    "WHERE rs.ENCODED_URL = d.ENCODED_URL AND r.DST_ID = l.SRC_ID "
+    "AND r.LINK_TYPE IN (12, 13)))"
+)
+_MULTIPLE_ENTRIES = (
+    f"EXISTS (SELECT 1 {_ANNOTATIONS.format(joins='')} "
+    "GROUP BY LOWER(l.HREF_LANG) HAVING COUNT(*) > 1)"
+)
+
+
 def register_hreflang_filters() -> None:
     filters = [
         FilterDef(name="All", tab="Hreflang", description="All hreflang entries."),
@@ -19,11 +49,8 @@ def register_hreflang_filters() -> None:
         FilterDef(
             name="Non-200 hreflang URLs",
             tab="Hreflang",
-            description="Hreflang URLs with non-200 responses (multimap).",
-            sql_where="j.MULTIMAP_KEY IS NOT NULL",
-            join_table="APP.MULTIMAP_HREF_LANG_NON_200_LINK",
-            join_on="APP.URLS.ENCODED_URL = j.MULTIMAP_KEY",
-            join_type="INNER",
+            description="Pages with an hreflang target that was fetched and did not return 200.",
+            sql_where=_NON_200_TARGET,
         ),
         FilterDef(
             name="Unlinked hreflang URLs",
@@ -39,11 +66,8 @@ def register_hreflang_filters() -> None:
         FilterDef(
             name="Missing Return Links",
             tab="Hreflang",
-            description="Missing return links (multimap).",
-            sql_where="j.MULTIMAP_KEY IS NOT NULL",
-            join_table="APP.MULTIMAP_HREF_LANG_MISSING_CONFIRMATION",
-            join_on="APP.URLS.ENCODED_URL = j.MULTIMAP_KEY",
-            join_type="INNER",
+            description="Pages with a 200 hreflang target that does not annotate them back.",
+            sql_where=_MISSING_RETURN,
         ),
         FilterDef(
             name="Inconsistent Language & Region Return Links",
@@ -80,12 +104,8 @@ def register_hreflang_filters() -> None:
         FilterDef(
             name="Multiple Entries",
             tab="Hreflang",
-            description="Multiple hreflang entries.",
-            sql_where=(
-                "(SELECT COUNT(*) FROM APP.LINKS l "
-                "JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID "
-                "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 13) > 1"
-            ),
+            description="Pages that give one language or region code more than once.",
+            sql_where=_MULTIPLE_ENTRIES,
         ),
         FilterDef(
             name="Missing Self Reference",
