@@ -1,8 +1,10 @@
 """Native SQLite crawl backend sharing the mapped crawl analysis with Derby."""
 from __future__ import annotations
 
+import logging
 import shutil
 import os
+import sqlite3
 import tempfile
 import zipfile
 from pathlib import Path
@@ -10,6 +12,8 @@ from pathlib import Path
 from screamingfrog.backends.derby_backend import DerbyBackend
 from screamingfrog.db.sqlite import SQLiteConnection, find_sqlite_db
 from screamingfrog.db.sqlite_cache import archive_snapshot
+
+logger = logging.getLogger(__name__)
 
 
 class SQLiteBackend(DerbyBackend):
@@ -35,7 +39,15 @@ class SQLiteBackend(DerbyBackend):
             return root
         if self.db_path.is_file() and zipfile.is_zipfile(self.db_path):
             if self._work_dir is None and os.environ.get("SF_SQLITE_ARCHIVE_CACHE", "1") != "0":
-                return archive_snapshot(self.db_path)
+                try:
+                    return archive_snapshot(self.db_path)
+                except (OSError, sqlite3.Error):
+                    # The cache is an optimisation. A read-only or full cache
+                    # location must not make the crawl unreadable.
+                    logger.warning(
+                        "SQLite snapshot cache unavailable; extracting to a temporary directory",
+                        exc_info=True,
+                    )
             # Always own a separate extraction directory, including WAL sidecars.
             # Never extract arbitrary archive paths into a caller's workspace.
             parent = self._work_dir

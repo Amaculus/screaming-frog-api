@@ -10,7 +10,7 @@ import zipfile
 from contextlib import closing
 from pathlib import Path
 
-CACHE_VERSION = 1
+CACHE_VERSION = 2
 
 
 def archive_snapshot(archive_path: Path) -> Path:
@@ -73,7 +73,10 @@ def add_analysis_indexes(connection: sqlite3.Connection) -> None:
     """Add covering indexes to our private snapshot, never the Spider's store."""
     specs = {
         "urls": [("response_code",), ("is_internal", "response_code"), ("content_type",)],
-        "links": [("src_id", "link_type", "dst_id"), ("dst_id", "link_type", "src_id")],
+        # Key columns only: SQLite orders equal keys by rowid, which is the order
+        # the Spider stored the links in. A trailing URL id would reorder them, and
+        # "first hreflang" queries depend on that order.
+        "links": [("src_id", "link_type"), ("dst_id", "link_type")],
     }
     for table, groups in specs.items():
         columns = {r[1].lower() for r in connection.execute(f'PRAGMA table_info("{table}")')}
