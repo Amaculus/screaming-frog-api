@@ -102,7 +102,11 @@ def translate_sql(query: str) -> str:
     text = "".join(parts)
     text = _translate_trim(text)
     # "CAST(x AS CHAR(10))" names a type, not the conversion function.
-    while matches := list(re.finditer(r"(?<!\bAS )\bCHAR\s*\(", text, re.I)):
+    while matches := [
+        m
+        for m in re.finditer(r"\bCHAR\s*\(", text, re.I)
+        if not re.search(r"\bAS\s+$", text[: m.start()], re.I)
+    ]:
         match = matches[-1]
         end = _closing_paren(text, match.end())
         if end is None:

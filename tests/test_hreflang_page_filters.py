@@ -38,3 +38,25 @@ def test_hreflang_page_filters_list_pages(hreflang_project, name, expected, opti
     with Crawl.load(str(hreflang_project), **options) as crawl:
         rows = list(crawl.tab("Hreflang").filter(gui=name))
         assert {row["Address"] for row in rows} == {BASE + path for path in expected}
+
+
+@pytest.mark.parametrize("name, expected", [
+    ("Missing Return Links", {"/"}),
+    ("missing_return_links", {"/"}),
+    ("non-200_hreflang_urls", {"/new"}),
+    ("Multiple Entries", {"/new"}),
+])
+def test_cached_report_tabs_do_not_answer_page_filters(hreflang_project, tmp_path, name, expected):
+    with Crawl.load(
+        str(hreflang_project),
+        duckdb_path=str(tmp_path / "reports.duckdb"),
+        duckdb_tabs=("hreflang_missing_return_links", "hreflang_multiple_entries"),
+    ) as crawl:
+        view = crawl.tab("Hreflang").filter(gui=name)
+        assert {row["Address"] for row in view} == {BASE + path for path in expected}
+        assert view.count() == len(expected)
+
+
+def test_multiple_entries_tab_applies_the_filter(hreflang_project):
+    with Crawl.load(str(hreflang_project)) as crawl:
+        assert {row["Address"] for row in crawl.tab("hreflang_multiple_entries")} == {BASE + "/new"}

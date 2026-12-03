@@ -58,23 +58,31 @@ class DeferredSQLiteBackend(DuckDBBackend):
         self._connection = value
 
     def tab_count(self, tab_name, filters=None):
-        if self._connection is None and not self._closed:
-            return self._lazy_source_backend.tab_count(tab_name, filters=filters)
+        # Under the lock: during materialization the source is briefly detached.
+        with self._init_lock:
+            if self._connection is None and not self._closed:
+                return self._lazy_source_backend.tab_count(tab_name, filters=filters)
         return super().tab_count(tab_name, filters=filters)
 
     def tab_rows(self, tab_name, limit, filters=None):
-        if self._connection is None and not self._closed:
-            return self._lazy_source_backend.tab_rows(tab_name, limit, filters=filters)
+        # Under the lock: during materialization the source is briefly detached.
+        with self._init_lock:
+            if self._connection is None and not self._closed:
+                return self._lazy_source_backend.tab_rows(tab_name, limit, filters=filters)
         return super().tab_rows(tab_name, limit, filters=filters)
 
     def tab_select(self, tab_name, columns, filters=None, limit=None):
-        if self._connection is None and not self._closed:
-            return self._lazy_source_backend.tab_select(tab_name, columns, filters=filters, limit=limit)
+        # Under the lock: during materialization the source is briefly detached.
+        with self._init_lock:
+            if self._connection is None and not self._closed:
+                return self._lazy_source_backend.tab_select(tab_name, columns, filters=filters, limit=limit)
         return super().tab_select(tab_name, columns, filters=filters, limit=limit)
 
     def tab_counts(self, tab_names, filters=None):
-        if self._connection is None and not self._closed:
-            return self._lazy_source_backend.tab_counts(tab_names, filters=filters)
+        # Under the lock: during materialization the source is briefly detached.
+        with self._init_lock:
+            if self._connection is None and not self._closed:
+                return self._lazy_source_backend.tab_counts(tab_names, filters=filters)
         return super().tab_counts(tab_names, filters=filters)
 
     def close(self):

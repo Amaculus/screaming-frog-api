@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import shutil
 import os
+import sqlite3
 import tempfile
 import zipfile
 from pathlib import Path
@@ -40,7 +41,7 @@ class SQLiteBackend(DerbyBackend):
             if self._work_dir is None and os.environ.get("SF_SQLITE_ARCHIVE_CACHE", "1") != "0":
                 try:
                     return archive_snapshot(self.db_path)
-                except OSError:
+                except (OSError, sqlite3.Error):
                     # The cache is an optimisation. A read-only or full cache
                     # location must not make the crawl unreadable.
                     logger.warning(

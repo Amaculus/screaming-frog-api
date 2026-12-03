@@ -3,33 +3,41 @@ from __future__ import annotations
 from screamingfrog.filters.registry import FilterDef, register_filter
 
 
-# Hreflang annotations of the filtered page: HTTP header (12) and HTML (13).
-_ANNOTATIONS = (
+# Hreflang annotations are the HTTP header (12) and HTML (13) links of a page.
+# The three conditions are set based (no correlation with the outer row): a
+# correlated form grows with pages x links on a Derby crawl without statistics.
+_WITH_TARGETS = (
     "FROM APP.LINKS l "
-    "JOIN APP.UNIQUE_URLS s ON s.ID = l.SRC_ID "
-    "{joins}"
-    "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (12, 13)"
-)
-_TARGETS = _ANNOTATIONS.format(
-    joins=(
-        "JOIN APP.UNIQUE_URLS d ON d.ID = l.DST_ID "
-        "JOIN APP.URLS t ON t.ENCODED_URL = d.ENCODED_URL "
-    )
+    "JOIN APP.UNIQUE_URLS d ON d.ID = l.DST_ID "
+    "JOIN APP.URLS t ON t.ENCODED_URL = d.ENCODED_URL "
 )
 _NON_200_TARGET = (
-    f"EXISTS (SELECT 1 {_TARGETS} AND t.RESPONSE_CODE <> 200 AND t.RESPONSE_CODE > 0)"
+    "APP.URLS.ENCODED_URL IN (SELECT s.ENCODED_URL "
+    f"{_WITH_TARGETS}"
+    "JOIN APP.UNIQUE_URLS s ON s.ID = l.SRC_ID "
+    "WHERE l.LINK_TYPE IN (12, 13) "
+    "AND t.RESPONSE_CODE <> 200 AND t.RESPONSE_CODE > 0)"
 )
+# (source, target) pairs with a 200 target, minus the pairs annotated back.
 _MISSING_RETURN = (
-    f"EXISTS (SELECT 1 {_TARGETS} AND t.RESPONSE_CODE = 200 "
-    "AND d.ENCODED_URL <> s.ENCODED_URL "
-    "AND NOT EXISTS (SELECT 1 FROM APP.LINKS r "
-    "JOIN APP.UNIQUE_URLS rs ON rs.ID = r.SRC_ID "
-    "WHERE rs.ENCODED_URL = d.ENCODED_URL AND r.DST_ID = l.SRC_ID "
-    "AND r.LINK_TYPE IN (12, 13)))"
+    "APP.URLS.ENCODED_URL IN (SELECT u.ENCODED_URL FROM APP.UNIQUE_URLS u "
+    "WHERE u.ID IN (SELECT p.SRC FROM ("
+    "SELECT l.SRC_ID AS SRC, l.DST_ID AS DST "
+    f"{_WITH_TARGETS}"
+    "WHERE l.LINK_TYPE IN (12, 13) AND t.RESPONSE_CODE = 200 "
+    "AND l.SRC_ID <> l.DST_ID "
+    "EXCEPT SELECT r.DST_ID AS SRC, r.SRC_ID AS DST FROM APP.LINKS r WHERE r.LINK_TYPE IN (12, 13)"
+    ") p))"
 )
 _MULTIPLE_ENTRIES = (
-    f"EXISTS (SELECT 1 {_ANNOTATIONS.format(joins='')} "
-    "GROUP BY LOWER(l.HREF_LANG) HAVING COUNT(*) > 1)"
+    "APP.URLS.ENCODED_URL IN (SELECT s.ENCODED_URL FROM APP.LINKS l "
+    "JOIN APP.UNIQUE_URLS s ON s.ID = l.SRC_ID "
+    "WHERE l.LINK_TYPE IN (12, 13) AND l.HREF_LANG IS NOT NULL AND l.HREF_LANG <> '' "
+    "GROUP BY s.ENCODED_URL, LOWER(l.HREF_LANG) HAVING COUNT(*) > 1)"
+)
+# Filters that list pages although a bulk report of the same name lists links.
+PAGE_FILTER_NAMES = frozenset(
+    {"non-200 hreflang urls", "missing return links", "multiple entries"}
 )
 
 

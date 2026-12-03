@@ -28,6 +28,7 @@ from screamingfrog.db.derby import (
     find_derby_db_root,
     resolve_derby_jars,
 )
+from screamingfrog.filters.hreflang import PAGE_FILTER_NAMES
 from screamingfrog.filters.names import make_tab_filename, normalize_name
 from screamingfrog.filters.registry import get_filter
 from screamingfrog.models import InternalPage, Link
@@ -80,6 +81,7 @@ _HREFLANG_MULTIMAP_TAB_KEYS = {
     "hreflang_no_index_return_links.csv",
 }
 _IMPLICIT_GUI_FILTER_BY_TAB_KEY = {
+    "hreflang_multiple_entries.csv": ("Hreflang", "Multiple Entries"),
     "hreflang_not_using_canonical.csv": ("Hreflang", "Not Using Canonical"),
     "hreflang_noindex_return_links.csv": ("Hreflang", "Noindex Return Links"),
     "hreflang_inconsistent_language_region_return_links.csv": (
@@ -90,10 +92,6 @@ _IMPLICIT_GUI_FILTER_BY_TAB_KEY = {
     "hreflang_missing_xdefault.csv": ("Hreflang", "Missing X-Default"),
     "hreflang_missing_x-default.csv": ("Hreflang", "Missing X-Default"),
 }
-# Filters of the Hreflang tab that list pages, like the Spider's tab does. A bulk
-# report of the same name exists in the mapping but lists links, so the name based
-# routing must not send these there.
-_HREFLANG_PAGE_FILTERS = {"non-200 hreflang urls", "missing return links", "multiple entries"}
 _LANGUAGE_TAB_KEYS = {
     "spelling_and_grammar_errors.csv",
     "spelling_and_grammar_errors_report_summary.csv",
@@ -3271,12 +3269,7 @@ def _resolve_tab_entries(
     resolved_tab_name, resolved_gui_filter = _implicit_gui_filter_for_tab_key(tab_name, gui_filter)
     gui_defs = _resolve_gui_defs(resolved_tab_name, resolved_gui_filter)
     entries = mapping.get(key)
-    if (
-        not entries
-        and resolved_gui_filter
-        and key == "hreflang.csv"
-        and str(_first_gui_name(resolved_gui_filter)).strip().lower() in _HREFLANG_PAGE_FILTERS
-    ):
+    if not entries and is_hreflang_page_filter(resolved_tab_name, resolved_gui_filter):
         entries = mapping.get("hreflang_all.csv")
     if not entries and resolved_gui_filter:
         filename = make_tab_filename(resolved_tab_name, str(_first_gui_name(resolved_gui_filter)))
@@ -3757,6 +3750,18 @@ def _resolve_gui_defs(tab_name: str, gui_filter: Any) -> list[Any]:
             )
         defs.append(filt)
     return defs
+
+
+def is_hreflang_page_filter(tab_name: str, gui_filter: Any) -> bool:
+    """True for a Hreflang tab filter that must never resolve by report name.
+
+    Looks the name up in the registry first, so every accepted spelling of a
+    filter ("missing_return_links") routes the same way.
+    """
+    if not gui_filter or _normalize_tab_name(str(tab_name)) != "hreflang.csv":
+        return False
+    filt = get_filter(str(tab_name), _first_gui_name(gui_filter))
+    return filt is not None and filt.name.lower() in PAGE_FILTER_NAMES
 
 
 def _implicit_gui_filter_for_tab_key(tab_key: str, gui_filter: Any) -> tuple[str, Any]:

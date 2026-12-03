@@ -68,3 +68,18 @@ def test_snapshot_indexes_keep_the_stored_link_order(native_project, tmp_path):
     rows = conn.execute("SELECT dst_id FROM links WHERE src_id=1 AND link_type=13").fetchall()
     assert rows == [(3,), (2,)]
     conn.close()
+
+
+def test_snapshot_write_error_falls_back(archive, monkeypatch):
+    import screamingfrog.backends.sqlite_backend as backend
+
+    def full(*args, **kwargs):
+        raise sqlite3.OperationalError("database or disk is full")
+
+    monkeypatch.setattr(backend, "archive_snapshot", full)
+    with Crawl.load(str(archive), dbseospider_backend="sqlite", csv_fallback=False) as crawl:
+        assert len(list(crawl.internal)) == 3
+
+
+def test_cast_target_type_survives_odd_spacing():
+    assert "AS TEXT)" not in translate_sql("SELECT CAST(a AS  \n CHAR(10)) FROM t")

@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, Mapping, Optional, Sequence
 from urllib.parse import urljoin
 
+from screamingfrog.backends.derby_backend import is_hreflang_page_filter
 from screamingfrog.backends.base import CrawlBackend
 from screamingfrog.backends.matching import filter_value_matches
 from screamingfrog.db.duckdb import (
@@ -273,6 +274,9 @@ class DuckDBBackend(CrawlBackend):
     ) -> Iterator[dict[str, Any]]:
         filters = dict(filters or {})
         gui_filter = filters.pop("__gui__", None)
+        page_source = self._page_filter_source(tab_name, gui_filter)
+        if page_source is not None:
+            return page_source.get_tab(tab_name, filters={**filters, "__gui__": gui_filter})
         if self._is_links_core_tab(tab_name, gui_filter):
             source_backend = self.get_lazy_source_backend()
             if self._prefer_source_link_reads(source_backend):
@@ -306,9 +310,27 @@ class DuckDBBackend(CrawlBackend):
             raise NotImplementedError(f"Tab not available in DuckDB cache: {tab_name}")
         return self._iter_relation(relation, filters=filters)
 
+    def _page_filter_source(self, tab_name: str, gui_filter: Any):
+        """The source backend for a filter the cache cannot answer by name.
+
+        A cached relation of the same name is the link report, not the page
+        list, so without a source this raises instead of returning those rows.
+        """
+        if not is_hreflang_page_filter(tab_name, gui_filter):
+            return None
+        source = self.get_lazy_source_backend()
+        if source is None:
+            raise NotImplementedError(
+                f"GUI filter {gui_filter!r} needs the crawl source; this DuckDB cache has none"
+            )
+        return source
+
     def tab_count(self, tab_name: str, filters: Optional[dict[str, Any]] = None) -> int:
         filters = dict(filters or {})
         gui_filter = filters.pop("__gui__", None)
+        page_source = self._page_filter_source(tab_name, gui_filter)
+        if page_source is not None:
+            return int(page_source.tab_count(tab_name, filters={**filters, "__gui__": gui_filter}))
         if self._is_links_core_tab(tab_name, gui_filter):
             source_backend = self.get_lazy_source_backend()
             if self._prefer_source_link_reads(source_backend) and hasattr(source_backend, "tab_count"):
