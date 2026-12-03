@@ -54,3 +54,17 @@ def test_unwritable_snapshot_cache_still_loads(archive, tmp_path, monkeypatch):
     monkeypatch.setenv("SCREAMINGFROG_SQLITE_CACHE_DIR", str(blocker / "cache"))
     with Crawl.load(str(archive), dbseospider_backend="sqlite", csv_fallback=False) as crawl:
         assert len(list(crawl.internal)) == 3
+
+
+def test_snapshot_indexes_keep_the_stored_link_order(native_project, tmp_path):
+    from screamingfrog.db.sqlite_cache import add_analysis_indexes
+
+    conn = sqlite3.connect(native_project / "results_test/sql")
+    conn.executemany(
+        "INSERT INTO links(src_id,dst_id,link_type,scope,origin,link_text,nofollow) VALUES (1,?,13,1,0,'',0)",
+        [(3,), (2,)],
+    )
+    add_analysis_indexes(conn)
+    rows = conn.execute("SELECT dst_id FROM links WHERE src_id=1 AND link_type=13").fetchall()
+    assert rows == [(3,), (2,)]
+    conn.close()

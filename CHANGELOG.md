@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Kept link order on SQLite crawls. The analysis indexes of the snapshot cache ended in a URL id, so queries that take the first or second link of a page (hreflang slots) could return a different one than the same query on the original file. The indexes now hold their key columns only (snapshot cache version 2). The `ORDER BY l.DST_ID` that the hreflang slot expressions briefly carried is removed: it sorted by URL id, not by document order.
 - Fixed native SQLite crawls being readable only from the thread that first opened them. A consumer that serialised reads behind its own lock and ran them from a worker pool got `sqlite3.ProgrammingError` on every tab, filter and raw read. The read-only connection no longer enforces thread affinity, and the first-use DuckDB materialization of a deferred backend is guarded by a lock.
 - Fixed the SQLite dialect translation for `TRIM(BOTH|LEADING|TRAILING c FROM x)`, `OFFSET n ROWS FETCH NEXT m ROWS ONLY`, `FETCH FIRST ROW ONLY` and `CAST(x AS CHAR(n))`. The mapping uses the first two; they were hidden while the absent-column guard dropped those expressions, and become syntax errors once it no longer does (`Rel` of `all_inlinks` / `all_outlinks`, the second HTML hreflang slot).
 - A snapshot cache location that cannot be written (read-only home, full disk) now falls back to a temporary extraction instead of failing the load.
