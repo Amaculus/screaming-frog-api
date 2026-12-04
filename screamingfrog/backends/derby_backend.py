@@ -30,7 +30,7 @@ from screamingfrog.db.derby import (
 )
 from screamingfrog.filters.hreflang import PAGE_FILTER_NAMES
 from screamingfrog.filters.names import make_tab_filename, normalize_name
-from screamingfrog.filters.population import population_sql
+from screamingfrog.filters.population import MAPPING_EXPRESSIONS, population_sql
 from screamingfrog.filters.registry import get_filter
 from screamingfrog.models import InternalPage, Link
 
@@ -3224,11 +3224,23 @@ def _load_mapping(mapping_path: Optional[str]) -> dict[str, Any]:
 
     for candidate in candidates:
         if candidate.exists():
-            return json.loads(candidate.read_text(encoding="utf-8"))
+            return _expand_expressions(json.loads(candidate.read_text(encoding="utf-8")))
 
     raise FileNotFoundError(
         "Mapping file not found. Provide mapping_path or set SCREAMINGFROG_MAPPING."
     )
+
+
+def _expand_expressions(mapping: dict[str, Any]) -> dict[str, Any]:
+    """Replace the shared-expression placeholders of mapping.json with their SQL."""
+    expanded = {name: build() for name, build in MAPPING_EXPRESSIONS.items()}
+    pattern = re.compile(r"\b(" + "|".join(MAPPING_EXPRESSIONS) + r")\b")
+    for entries in mapping.values():
+        for entry in entries:
+            expression = entry.get("db_expression")
+            if expression and "SF_" in expression:
+                entry["db_expression"] = pattern.sub(lambda m: expanded[m.group(1)], expression)
+    return mapping
 
 
 def _resolve_internal_mapping(mapping: dict[str, Any]) -> tuple[str, dict[str, str]]:

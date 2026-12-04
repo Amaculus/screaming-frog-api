@@ -42,7 +42,9 @@ DEFAULT_DUCKDB_HELPERS: tuple[str, ...] = (
 #   4: "Indexability" is Non-Indexable for every non-2xx response, with the
 #      status "Redirected", "Client Error", "Server Error" or "No Response".
 #      Before this, a 301 or a 404 read as Indexable.
-DUCKDB_HELPER_SCHEMA_VERSION = 4
+#   5: canonicalised, meta-refreshed and "none" pages are Non-Indexable too, and
+#      the blocked status reads "Blocked by robots.txt".
+DUCKDB_HELPER_SCHEMA_VERSION = 5
 DUCKDB_HELPER_SCHEMA_VERSIONS: dict[str, int] = {
     "internal_basic": DUCKDB_HELPER_SCHEMA_VERSION,
     "internal_common": DUCKDB_HELPER_SCHEMA_VERSION,

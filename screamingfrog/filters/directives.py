@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from screamingfrog.filters.population import none_directive_sql
 from screamingfrog.filters.registry import FilterDef, register_filter
 
 
@@ -76,7 +77,7 @@ def register_directive_filters() -> None:
             name="None",
             tab="Directives",
             description="None directive (meta robots/X-Robots-Tag).",
-            sql_where=_robots_or_xrobots(_token_like("none")),
+            sql_where=_robots_or_xrobots(none_directive_sql("{col}")),
         ),
         FilterDef(
             name="NoArchive",

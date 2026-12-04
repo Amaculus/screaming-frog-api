@@ -160,3 +160,36 @@ def test_hreflang_tab_carries_every_annotation(many_annotations_site, tmp_path, 
         assert view.count() == 1
         filtered = list(crawl.tab("Hreflang").filter(gui="Missing X-Default"))
         assert filtered[0]["HTML hreflang 5"] == "es"
+
+
+@pytest.fixture
+def indexability_site(native_project):
+    site = Site(native_project)
+    site.url("/page")
+    site.url("/canonicalised", is_canonicalised=1)
+    site.url("/noindex", meta_name_1="robots", meta_content_1="noindex")
+    site.url("/none", meta_name_1="robots", meta_content_1="none")
+    site.url("/preview-none", meta_name_1="robots", meta_content_1="max-image-preview:none")
+    site.url("/to-canonicalised")
+    site.url("/to-page")
+    # noindex pages that name themselves are not "Non-Indexable Canonical"
+    site.link("/noindex", "/noindex", 6)
+    site.link("/to-canonicalised", "/canonicalised", 6)
+    site.link("/to-page", "/page", 6)
+    return site.save()
+
+
+@pytest.mark.parametrize("options", LOADS)
+def test_canonicalised_pages_are_not_indexable(indexability_site, tmp_path, options):
+    with load(indexability_site, options, tmp_path) as crawl:
+        for tab in ("internal_all", "response_codes_all", "page_titles_all"):
+            rows = {r["Address"]: r for r in crawl.tab(tab)}
+            assert rows[BASE + "/canonicalised"]["Indexability"] == "Non-Indexable", tab
+            assert rows[BASE + "/canonicalised"]["Indexability Status"] == "Canonicalised", tab
+            assert rows[BASE + "/page"]["Indexability"] == "Indexable", tab
+            assert rows[BASE + "/preview-none"]["Indexability"] == "Indexable", tab
+        assert paths(r for r in crawl.tab("internal_all") if r["Indexability"] == "Indexable") == {
+            "/page", "/preview-none", "/to-canonicalised", "/to-page"
+        }
+        check(crawl, "Directives", "None", {"/none"})
+        check(crawl, "Canonicals", "Non-Indexable Canonical", {"/to-canonicalised"})

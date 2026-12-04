@@ -8,16 +8,16 @@ consumer filtering on Indexable pages counted redirects and errors as pages.
 
 from __future__ import annotations
 
-import json
 import sqlite3
 from pathlib import Path
 
 import pytest
 
-_MAPPING = json.loads(
-    (Path(__file__).resolve().parents[1] / "screamingfrog" / "resources" / "mapping.json").read_text(
-        encoding="utf-8"
-    )
+from screamingfrog.backends.derby_backend import _load_mapping
+
+# Loaded as the backends load it, with the shared expressions written out.
+_MAPPING = _load_mapping(
+    str(Path(__file__).resolve().parents[1] / "screamingfrog" / "resources" / "mapping.json")
 )
 
 
@@ -32,7 +32,14 @@ def _expressions(column: str) -> list[tuple[str, str]]:
 
 def _urls_table() -> sqlite3.Connection:
     conn = sqlite3.connect(":memory:")
-    columns = ["ENCODED_URL TEXT", "RESPONSE_CODE INTEGER", "BLOCKED_BY_ROBOTS_TXT INTEGER"]
+    columns = [
+        "ENCODED_URL TEXT",
+        "RESPONSE_CODE INTEGER",
+        "BLOCKED_BY_ROBOTS_TXT INTEGER",
+        "IS_CANONICALISED INTEGER DEFAULT 0",
+        "NUM_METAREFRESH INTEGER DEFAULT 0",
+        "IS_SELF_REF_META_REFRESH INTEGER DEFAULT 0",
+    ]
     for index in range(1, 21):
         columns += [
             f"META_NAME_{index} TEXT",
@@ -56,6 +63,25 @@ def _urls_table() -> sqlite3.Connection:
             ("unknown", None, 0, None, None),
         ],
     )
+    for name, values in {
+        "canonicalised": {"IS_CANONICALISED": 1},
+        "canonicalised-noindex": {
+            "IS_CANONICALISED": 1, "META_NAME_1": "robots", "META_CONTENT_1": "noindex",
+        },
+        "refresh": {"NUM_METAREFRESH": 1},
+        "refresh-noindex": {
+            "NUM_METAREFRESH": 1, "META_NAME_1": "robots", "META_CONTENT_1": "noindex",
+        },
+        "self-refresh": {"NUM_METAREFRESH": 1, "IS_SELF_REF_META_REFRESH": 1},
+        "none": {"META_NAME_1": "robots", "META_CONTENT_1": "max-snippet:5, none"},
+        "header-none": {"X_ROBOT_TAG_1": "none"},
+        "preview-none": {"META_NAME_1": "robots", "META_CONTENT_1": "max-image-preview:none"},
+    }.items():
+        row = {"ENCODED_URL": name, "RESPONSE_CODE": 200, "BLOCKED_BY_ROBOTS_TXT": 0, **values}
+        conn.execute(
+            f"INSERT INTO URLS ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+            list(row.values()),
+        )
     return conn
 
 
@@ -94,6 +120,14 @@ def test_a_non_2xx_url_is_non_indexable(tab: str) -> None:
         "timeout": "Non-Indexable",
         "blocked": "Non-Indexable",
         "unknown": "Indexable",
+        "canonicalised": "Non-Indexable",
+        "canonicalised-noindex": "Non-Indexable",
+        "refresh": "Non-Indexable",
+        "refresh-noindex": "Non-Indexable",
+        "self-refresh": "Indexable",
+        "none": "Non-Indexable",
+        "header-none": "Non-Indexable",
+        "preview-none": "Indexable",
     }
     assert status == {
         "ok": None,
@@ -102,6 +136,14 @@ def test_a_non_2xx_url_is_non_indexable(tab: str) -> None:
         "gone": "Client Error",
         "broken": "Server Error",
         "timeout": "No Response",
-        "blocked": "blocked by robots.txt",
+        "blocked": "Blocked by robots.txt",
         "unknown": None,
+        "canonicalised": "Canonicalised",
+        "canonicalised-noindex": "Canonicalised,noindex",
+        "refresh": "Redirected",
+        "refresh-noindex": "Redirected",
+        "self-refresh": None,
+        "none": "noindex",
+        "header-none": "noindex",
+        "preview-none": None,
     }
