@@ -65,7 +65,9 @@ DUCKDB_HELPER_SCHEMA_VERSIONS: dict[str, int] = {
 #      every non-2xx response (see DUCKDB_HELPER_SCHEMA_VERSION 4), and the
 #      columns the absent-column guard used to drop (custom extractions, link
 #      "Rel", hreflang slot 2), which were cached as NULL.
-DUCKDB_EXPORT_SCHEMA_VERSION = 3
+#   4: tabs and filters list the URLs the Spider's tabs list, and the hreflang
+#      tabs carry every annotation slot.
+DUCKDB_EXPORT_SCHEMA_VERSION = 4
 _LINKS_CORE_TABS: frozenset[str] = frozenset({"all_inlinks.csv", "all_outlinks.csv"})
 _CHAIN_TABS: frozenset[str] = frozenset(
     {"redirect_chains.csv", "canonical_chains.csv", "redirect_and_canonical_chains.csv"}

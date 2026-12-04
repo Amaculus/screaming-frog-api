@@ -172,7 +172,10 @@ def test_derby_hreflang_issue_filename_applies_implicit_filter() -> None:
 
 def test_derby_hreflang_missing_self_and_xdefault_require_hreflang() -> None:
     conn = _derby_like_connection()
-    conn.execute("CREATE TABLE APP.URLS (ENCODED_URL TEXT PRIMARY KEY)")
+    conn.execute(
+        "CREATE TABLE APP.URLS (ENCODED_URL TEXT PRIMARY KEY, IS_INTERNAL INTEGER DEFAULT 1, "
+        "RESPONSE_CODE INTEGER DEFAULT 200, CONTENT_TYPE TEXT DEFAULT 'text/html')"
+    )
     conn.execute("CREATE TABLE APP.UNIQUE_URLS (ID INTEGER PRIMARY KEY, ENCODED_URL TEXT)")
     conn.execute(
         "CREATE TABLE APP.LINKS ("

@@ -30,6 +30,7 @@ from screamingfrog.db.derby import (
 )
 from screamingfrog.filters.hreflang import PAGE_FILTER_NAMES
 from screamingfrog.filters.names import make_tab_filename, normalize_name
+from screamingfrog.filters.population import population_sql
 from screamingfrog.filters.registry import get_filter
 from screamingfrog.models import InternalPage, Link
 
@@ -1161,9 +1162,7 @@ class DerbyBackend(CrawlBackend):
             if where:
                 where_parts.append(where)
 
-        for filt in gui_defs:
-            if filt.sql_where:
-                where_parts.append(f"({_normalize_gui_where_sql(filt.sql_where)})")
+        where_parts.extend(self._gui_where_parts(gui_defs))
 
         if where_parts:
             sql = f"{sql} WHERE {' AND '.join(where_parts)}"
@@ -1319,6 +1318,16 @@ class DerbyBackend(CrawlBackend):
             if bounded_limit is not None and yielded >= bounded_limit:
                 break
 
+    def _gui_where_parts(self, gui_defs: Sequence[Any]) -> list[str]:
+        """The WHERE conditions of GUI filters: tab population, then predicate."""
+        parts: list[str] = []
+        for filt in gui_defs:
+            if filt.population:
+                parts.append(f"({population_sql(filt.population)})")
+            if filt.sql_where:
+                parts.append(f"({_normalize_gui_where_sql(filt.sql_where)})")
+        return parts
+
     def tab_count(self, tab_name: str, filters: Optional[dict[str, Any]] = None) -> int:
         active_filters = dict(filters or {})
         gui_filter = active_filters.pop("__gui__", None)
@@ -1424,9 +1433,7 @@ class DerbyBackend(CrawlBackend):
         )
         if where:
             where_parts.append(where)
-        for filt in gui_defs:
-            if filt.sql_where:
-                where_parts.append(f"({_normalize_gui_where_sql(filt.sql_where)})")
+        where_parts.extend(self._gui_where_parts(gui_defs))
 
         blob_checks = _resolve_blob_checks(gui_defs)
         if post_filters or blob_checks or any(filt.row_predicate for filt in gui_defs):

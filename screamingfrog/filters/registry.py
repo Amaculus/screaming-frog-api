@@ -19,6 +19,9 @@ class FilterDef:
     blob_pattern: Optional[bytes] = None
     row_predicate: Optional[Callable[[Mapping[str, Any]], bool]] = None
     columns: List[str] = field(default_factory=list)
+    # The URLs the Spider's tab lists (see ``filters.population``). The filter
+    # never returns a URL outside it.
+    population: Optional[str] = None
 
 
 class FilterRegistry:
