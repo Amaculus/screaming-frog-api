@@ -1453,6 +1453,13 @@ def _insert_row_batch(
         if inserted:
             return
 
+    if callable(getattr(conn, "register", None)) and _insert_row_batch_pandas(
+        conn, relation_name, columns, rows
+    ):
+        return
+
+    # Last resort. executemany writes row by row, and in autocommit each row can
+    # reach the disk on its own: a crawl of a few thousand pages takes minutes.
     placeholders = ", ".join("?" for _ in columns)
     sql = f"INSERT INTO {relation_name} ({quoted_columns}) VALUES ({placeholders})"
     values = [
@@ -1460,6 +1467,46 @@ def _insert_row_batch(
         for row in rows
     ]
     conn.executemany(sql, values)
+
+
+def _insert_row_batch_pandas(
+    conn: Any,
+    relation_name: str,
+    columns: Sequence[str],
+    rows: Sequence[Mapping[str, Any]],
+) -> bool:
+    """Insert one batch as a pandas frame; False when that is not possible.
+
+    Used without pyarrow. Object columns keep None as NULL and let the target
+    table's types apply. One INSERT statement, so a failure inserts nothing.
+    """
+    alias = f"sf_pandas_{uuid.uuid4().hex}"
+    quoted = ", ".join(_quote_identifier(column) for column in columns)
+    registered = False
+    try:
+        import pandas as pd  # type: ignore
+
+        frame = pd.DataFrame(
+            {
+                column: pd.Series(
+                    [_convert_duckdb_value(row.get(column)) for row in rows], dtype=object
+                )
+                for column in columns
+            }
+        )
+        conn.register(alias, frame)
+        registered = True
+        conn.execute(f"INSERT INTO {relation_name} ({quoted}) SELECT {quoted} FROM {alias}")
+        return True
+    except Exception as exc:
+        logger.debug("pandas batch insert unavailable; using executemany: %s", exc)
+        return False
+    finally:
+        if registered:
+            try:
+                conn.unregister(alias)
+            except Exception as exc:
+                logger.debug("Unable to unregister pandas batch %s: %s", alias, exc)
 
 
 def _insert_rows_evolving(
