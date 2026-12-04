@@ -54,24 +54,31 @@ def register_pagination_filters() -> None:
     )
 
     filters = [
-        FilterDef(name="All", tab="Pagination", description="All pagination entries."),
+        FilterDef(
+            name="All",
+            tab="Pagination",
+            description="All pagination entries.",
+        ),
         FilterDef(
             name="Contains Pagination",
             tab="Pagination",
             description="Contains rel=next/prev pagination links.",
             sql_where=has_pagination,
+            population="html",
         ),
         FilterDef(
             name="First Page",
             tab="Pagination",
             description="First page in pagination series (has next, no prev).",
             sql_where=f"{has_next} AND NOT {has_prev}",
+            population="html",
         ),
         FilterDef(
             name="Paginated 2+ Pages",
             tab="Pagination",
             description="Pagination with 2+ pages (rel next/prev).",
             sql_where=has_pagination,
+            population="html",
         ),
         FilterDef(
             name="Pagination URL Not in Anchor Tag",

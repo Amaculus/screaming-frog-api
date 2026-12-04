@@ -30,7 +30,14 @@ from screamingfrog.db.derby import (
 )
 from screamingfrog.filters.hreflang import PAGE_FILTER_NAMES
 from screamingfrog.filters.names import make_tab_filename, normalize_name
-from screamingfrog.filters.population import MAPPING_EXPRESSIONS, population_sql
+from screamingfrog.db.crawl_config import CrawlSettings, read_crawl_settings
+from screamingfrog.filters.population import (
+    MAPPING_EXPRESSIONS,
+    TAB_POPULATIONS,
+    indexable_sql,
+    paginated_sql,
+    population_sql,
+)
 from screamingfrog.filters.registry import get_filter
 from screamingfrog.models import InternalPage, Link
 
@@ -99,6 +106,71 @@ _IMPLICIT_GUI_FILTER_BY_TAB_KEY = {
     "hreflang_missing_self_reference.csv": ("Hreflang", "Missing Self Reference"),
     "hreflang_missing_xdefault.csv": ("Hreflang", "Missing X-Default"),
     "hreflang_missing_x-default.csv": ("Hreflang", "Missing X-Default"),
+    # A report named after a GUI filter lists what the filter lists. Only
+    # filters established against Spider exports are here.
+    "canonicals_canonicalised.csv": ("Canonicals", "Canonicalised"),
+    "canonicals_contains_fragment_url.csv": ("Canonicals", "Contains Fragment URL"),
+    "directives_follow.csv": ("Directives", "Follow"),
+    "directives_index.csv": ("Directives", "Index"),
+    "directives_maximagepreview.csv": ("Directives", "Max-Image-Preview"),
+    "directives_maxsnippet.csv": ("Directives", "Max-Snippet"),
+    "directives_maxvideopreview.csv": ("Directives", "Max-Video-Preview"),
+    "directives_noarchive.csv": ("Directives", "NoArchive"),
+    "directives_noimageindex.csv": ("Directives", "NoImageIndex"),
+    "directives_noodp.csv": ("Directives", "NoODP"),
+    "directives_nosnippet.csv": ("Directives", "NoSnippet"),
+    "directives_notranslate.csv": ("Directives", "NoTranslate"),
+    "directives_noydir.csv": ("Directives", "NoYDIR"),
+    "directives_nofollow.csv": ("Directives", "Nofollow"),
+    "directives_noindex.csv": ("Directives", "Noindex"),
+    "directives_none.csv": ("Directives", "None"),
+    "directives_refresh.csv": ("Directives", "Refresh"),
+    "directives_unavailable_after.csv": ("Directives", "Unavailable_After"),
+    "h1_alt_text_in_h1.csv": ("H1", "Alt Text in H1"),
+    "h1_duplicate.csv": ("H1", "Duplicate"),
+    "h1_missing.csv": ("H1", "Missing"),
+    "h1_multiple.csv": ("H1", "Multiple"),
+    "h1_nonsequential.csv": ("H1", "Non-Sequential"),
+    "h2_duplicate.csv": ("H2", "Duplicate"),
+    "h2_missing.csv": ("H2", "Missing"),
+    "h2_multiple.csv": ("H2", "Multiple"),
+    "h2_nonsequential.csv": ("H2", "Non-Sequential"),
+    "hreflang_contains_hreflang.csv": ("Hreflang", "Contains hreflang"),
+    "images_alt_text_over_100_characters.csv": ("Images", "Alt Text Over X Characters"),
+    "images_missing_alt_attribute.csv": ("Images", "Missing Alt Attribute"),
+    "images_missing_alt_text.csv": ("Images", "Missing Alt Text"),
+    "images_missing_size_attributes.csv": ("Images", "Missing Size Attributes"),
+    "images_over_100_kb.csv": ("Images", "Over X KB"),
+    "meta_description_duplicate.csv": ("Meta Description", "Duplicate"),
+    "meta_description_missing.csv": ("Meta Description", "Missing"),
+    "meta_description_outside_head.csv": ("Meta Description", "Outside <head>"),
+    "meta_keywords_missing.csv": ("Meta Keywords", "Missing"),
+    "meta_keywords_multiple.csv": ("Meta Keywords", "Multiple"),
+    "page_titles_duplicate.csv": ("Page Titles", "Duplicate"),
+    "page_titles_missing.csv": ("Page Titles", "Missing"),
+    "page_titles_multiple.csv": ("Page Titles", "Multiple"),
+    "page_titles_outside_head.csv": ("Page Titles", "Outside <head>"),
+    "page_titles_same_as_h1.csv": ("Page Titles", "Same as H1"),
+    "response_codes_blocked_by_robots_txt.csv": ("Response Codes", "Blocked by Robots.txt"),
+    "response_codes_client_error_(4xx).csv": ("Response Codes", "Client Error (4xx)"),
+    "response_codes_external_blocked_by_robots_txt.csv": ("Response Codes", "External Blocked by Robots.txt"),
+    "response_codes_external_client_error_(4xx).csv": ("Response Codes", "External Client Error (4xx)"),
+    "response_codes_external_no_response.csv": ("Response Codes", "External No Response"),
+    "response_codes_external_redirection_(3xx).csv": ("Response Codes", "External Redirection (3xx)"),
+    "response_codes_external_server_error_(5xx).csv": ("Response Codes", "External Server Error (5xx)"),
+    "response_codes_external_success_(2xx).csv": ("Response Codes", "External Success (2xx)"),
+    "response_codes_internal_blocked_resource.csv": ("Response Codes", "Internal Blocked Resource"),
+    "response_codes_internal_blocked_by_robots_txt.csv": ("Response Codes", "Internal Blocked by Robots.txt"),
+    "response_codes_internal_client_error_(4xx).csv": ("Response Codes", "Internal Client Error (4xx)"),
+    "response_codes_internal_redirection_(3xx).csv": ("Response Codes", "Internal Redirection (3xx)"),
+    "response_codes_internal_redirection_(meta_refresh).csv": ("Response Codes", "Internal Redirection (Meta Refresh)"),
+    "response_codes_internal_server_error_(5xx).csv": ("Response Codes", "Internal Server Error (5xx)"),
+    "response_codes_internal_success_(2xx).csv": ("Response Codes", "Internal Success (2xx)"),
+    "response_codes_no_response.csv": ("Response Codes", "No Response"),
+    "response_codes_redirection_(3xx).csv": ("Response Codes", "Redirection (3xx)"),
+    "response_codes_redirection_(meta_refresh).csv": ("Response Codes", "Redirection (Meta Refresh)"),
+    "response_codes_server_error_(5xx).csv": ("Response Codes", "Server Error (5xx)"),
+    "response_codes_success_(2xx).csv": ("Response Codes", "Success (2xx)"),
 }
 _LANGUAGE_TAB_KEYS = {
     "spelling_and_grammar_errors.csv",
@@ -1191,6 +1263,7 @@ class DerbyBackend(CrawlBackend):
                 where_parts.append(where)
 
         where_parts.extend(self._gui_where_parts(gui_defs))
+        where_parts.extend(_tab_population_parts(self._mapping, tab_name, gui_defs, table))
 
         if where_parts:
             sql = f"{sql} WHERE {' AND '.join(where_parts)}"
@@ -1448,14 +1521,40 @@ class DerbyBackend(CrawlBackend):
         return self._hreflang_annotation_cache
 
     def _gui_where_parts(self, gui_defs: Sequence[Any]) -> list[str]:
-        """The WHERE conditions of GUI filters: tab population, then predicate."""
+        """The WHERE conditions of GUI filters: the URLs that take part, then the predicate."""
         parts: list[str] = []
         for filt in gui_defs:
-            if filt.population:
-                parts.append(f"({population_sql(filt.population)})")
+            settings = self.crawl_settings
+            indexable_only = filt.indexable_only and settings.ignore_non_indexable
+            unpaginated = bool(filt.duplicate) and settings.ignore_paginated_duplicates
+
+            def eligible(alias: str) -> str:
+                conditions = [population_sql(filt.population, alias)] if filt.population else []
+                if indexable_only:
+                    conditions.append(indexable_sql(alias))
+                if unpaginated:
+                    conditions.append(f"NOT {paginated_sql(alias)}")
+                return " AND ".join(conditions) or "1 = 1"
+
+            if filt.population or indexable_only or unpaginated:
+                parts.append(f"({eligible('APP.URLS')})")
+            if filt.duplicate:
+                parts.append(f"({filt.duplicate(eligible)})")
             if filt.sql_where:
                 parts.append(f"({_normalize_gui_where_sql(filt.sql_where)})")
+            if filt.needs_structured_data and settings.structured_data_extracted is False:
+                parts.append("(1 = 0)")
         return parts
+
+    @property
+    def crawl_settings(self) -> CrawlSettings:
+        """The settings of the crawl that change what its filters list."""
+        settings = getattr(self, "_crawl_settings", None)
+        if settings is None:
+            source = getattr(self, "db_path", None)
+            settings = read_crawl_settings(source) if source else CrawlSettings()
+            self._crawl_settings = settings
+        return settings
 
     def tab_count(self, tab_name: str, filters: Optional[dict[str, Any]] = None) -> int:
         active_filters = dict(filters or {})
@@ -1568,6 +1667,7 @@ class DerbyBackend(CrawlBackend):
         if where:
             where_parts.append(where)
         where_parts.extend(self._gui_where_parts(gui_defs))
+        where_parts.extend(_tab_population_parts(self._mapping, tab_name, gui_defs, table))
 
         blob_checks = _resolve_blob_checks(gui_defs)
         if post_filters or blob_checks or any(filt.row_predicate for filt in gui_defs):
@@ -2591,18 +2691,21 @@ class DerbyBackend(CrawlBackend):
         params: list[Any] = []
         where_parts: list[str] = []
         known_url_columns = getattr(self, "_known_table_columns", {}).get("APP.URLS", frozenset())
-        if tab_key == "structured_data_missing.csv" and {
-            "IS_INTERNAL",
-            "CONTENT_TYPE",
-            "RESPONSE_CODE",
-        }.issubset(known_url_columns):
-            where_parts.extend(
-                [
-                    "u.IS_INTERNAL = TRUE",
-                    "LOWER(u.CONTENT_TYPE) LIKE 'text/html%'",
-                    "u.RESPONSE_CODE BETWEEN 200 AND 299",
-                ]
-            )
+        # The tabs established against Spider exports list internal HTML pages.
+        if tab_key in {
+            "structured_data_all.csv",
+            "structured_data_contains_structured_data.csv",
+            "structured_data_jsonld_urls.csv",
+            "structured_data_microdata_urls.csv",
+            "structured_data_missing.csv",
+        } and {"IS_INTERNAL", "CONTENT_TYPE", "RESPONSE_CODE"}.issubset(known_url_columns):
+            where_parts.append(population_sql("html", "u"))
+        if tab_key == "structured_data_missing.csv":
+            settings = self.crawl_settings
+            if settings.structured_data_extracted is False:
+                return
+            if settings.ignore_non_indexable and "IS_CANONICALISED" in known_url_columns:
+                where_parts.append(indexable_sql("u"))
         if address_values:
             placeholders = ", ".join(["?"] * len(address_values))
             where_parts.append(f"u.ENCODED_URL IN ({placeholders})")
@@ -3897,7 +4000,7 @@ def _resolve_gui_defs(tab_name: str, gui_filter: Any) -> list[Any]:
         filt = get_filter(tab_name, str(name))
         if filt is None:
             raise ValueError(f"Unknown GUI filter {name!r} for tab {tab_name!r}")
-        if not filt.sql_where and not (filt.blob_column and filt.blob_pattern) and not filt.row_predicate:
+        if not filt.is_executable:
             raise NotImplementedError(
                 f"GUI filter {filt.name!r} for tab {tab_name!r} has no executable predicate"
             )
@@ -3924,6 +4027,22 @@ def _implicit_gui_filter_for_tab_key(tab_key: str, gui_filter: Any) -> tuple[str
     if not implicit:
         return tab_key, gui_filter
     return implicit
+
+
+def _tab_population_key(mapping: dict[str, Any], tab_name: str) -> str:
+    """The mapping key a tab name reads: "H1" and "h1" mean "h1_all.csv"."""
+    key = _normalize_tab_name(tab_name)
+    return key if key in mapping else f"{key.removesuffix('.csv')}_all.csv"
+
+
+def _tab_population_parts(
+    mapping: dict[str, Any], tab_name: str, gui_defs: Sequence[Any], table: str
+) -> list[str]:
+    """The WHERE condition of an unfiltered tab that lists one population of URLs."""
+    if gui_defs or str(table).upper() != "APP.URLS":
+        return []
+    population = TAB_POPULATIONS.get(_tab_population_key(mapping, tab_name))
+    return [f"({population_sql(population)})"] if population else []
 
 
 def _first_gui_name(gui_filter: Any) -> str:

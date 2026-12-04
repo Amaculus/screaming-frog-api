@@ -8,6 +8,34 @@ from __future__ import annotations
 # application/xhtml+xml counts as HTML.
 _HTML_TYPES = ("text/html", "application/xhtml+xml")
 
+# The population of the "*_all" tabs (and the other tabs that list one).
+TAB_POPULATIONS: dict[str, str] = {
+    **dict.fromkeys(
+        (
+            "accessibility_all.csv", "custom_extraction_all.csv", "h1_all.csv", "h2_all.csv",
+            "hreflang_all.csv", "javascript_all.csv", "links_all.csv",
+            "meta_description_all.csv", "meta_keywords_all.csv", "page_titles_all.csv",
+            "pagination_all.csv", "structured_data_all.csv",
+        ),
+        "html",
+    ),
+    **dict.fromkeys(
+        ("canonicals_all.csv", "content_all.csv", "custom_search_all.csv"), "html_or_pdf"
+    ),
+    **dict.fromkeys(
+        ("ai_all.csv", "custom_javascript_all.csv", "directives_all.csv"), "internal_success"
+    ),
+    **dict.fromkeys(
+        (
+            "internal_all.csv", "response_codes_internal_all.csv", "security_all.csv",
+            "url_all.csv", "validation_all.csv",
+        ),
+        "internal",
+    ),
+    **dict.fromkeys(("external_all.csv", "response_codes_external_all.csv"), "external"),
+    "images_all.csv": "image",
+}
+
 
 def _content_type(alias: str, *types: str) -> str:
     return "(" + " OR ".join(
@@ -23,6 +51,26 @@ def population_sql(name: str, alias: str = "APP.URLS") -> str:
     """The condition a URL meets to be listed in a tab of population ``name``."""
     if name == "html":  # "Internal HTML pages with 2xx response"
         return f"{_internal_success(alias)} AND {_content_type(alias, *_HTML_TYPES)}"
+    if name == "html_or_pdf":  # "Internal HTML or PDF pages with 2xx response"
+        return (
+            f"{_internal_success(alias)} AND "
+            f"{_content_type(alias, *_HTML_TYPES, 'application/pdf')}"
+        )
+    if name == "internal_success":  # "Internal URLs with 2xx response"
+        return _internal_success(alias)
+    if name == "image":  # "Images with 2xx response", internal and external
+        return (
+            f"{alias}.RESPONSE_CODE BETWEEN 200 AND 299 AND {_content_type(alias, 'image/')}"
+        )
+    if name == "image_target":  # image trackers: 2xx images and redirected image URLs
+        return (
+            f"(({alias}.RESPONSE_CODE BETWEEN 200 AND 299 AND {_content_type(alias, 'image/')}) "
+            f"OR {alias}.RESPONSE_CODE BETWEEN 300 AND 399)"
+        )
+    if name == "internal":
+        return f"{alias}.IS_INTERNAL = TRUE"
+    if name == "external":
+        return f"{alias}.IS_INTERNAL = FALSE"
     raise ValueError(f"Unknown population: {name!r}")
 
 
@@ -119,3 +167,40 @@ MAPPING_EXPRESSIONS = {
     "SF_INDEXABILITY_U": lambda: indexability_expression("u"),
     "SF_INDEXABILITY": lambda: indexability_expression(),
 }
+
+
+def paginated_sql(alias: str = "APP.URLS") -> str:
+    """A page that names a previous page: rel="prev" in HTML or the HTTP header.
+
+    Set based: a correlated form grows with pages x links on a Derby crawl.
+    """
+    return (
+        f"{alias}.ENCODED_URL IN (SELECT ps.ENCODED_URL FROM APP.LINKS pl "
+        "JOIN APP.UNIQUE_URLS ps ON ps.ID = pl.SRC_ID WHERE pl.LINK_TYPE IN (8, 9))"
+    )
+
+
+def repeated_value_sql(column: str) -> str:
+    """The first two values of ``column`` ("TITLE", "H1", "H2") are the same."""
+    return f"({column}_1 <> '' AND UPPER({column}_1) = UPPER({column}_2))"
+
+
+def duplicate_in_table(table: str, repeated_on_page: str):
+    """Pages with a duplicated value.
+
+    A value counts when another eligible page has it too (the crawl's duplicate
+    table holds each value of a URL once), or when the page itself gives it twice
+    (``repeated_on_page``). ``eligible`` gives the condition for a URL alias to
+    take part.
+    """
+
+    def build(eligible) -> str:
+        return (
+            f"{repeated_on_page} OR "
+            f"APP.URLS.ENCODED_URL IN (SELECT a.ENCODED_URL FROM {table} a "
+            f"WHERE a.DUPLICATE_KEY IN (SELECT b.DUPLICATE_KEY FROM {table} b "
+            f"JOIN APP.URLS u ON u.ENCODED_URL = b.ENCODED_URL WHERE {eligible('u')} "
+            "GROUP BY b.DUPLICATE_KEY HAVING COUNT(DISTINCT b.ENCODED_URL) > 1))"
+        )
+
+    return build

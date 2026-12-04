@@ -22,6 +22,22 @@ class FilterDef:
     # The URLs the Spider's tab lists (see ``filters.population``). The filter
     # never returns a URL outside it.
     population: Optional[str] = None
+    # Skipped for non-indexable URLs when the crawl ignores them in on-page
+    # filters (the Spider's default).
+    indexable_only: bool = False
+    # A duplicate filter: builds the condition from the pages that take part.
+    duplicate: Optional[Callable[[Callable[[str], str]], str]] = None
+    # Lists nothing when the crawl extracted no structured data.
+    needs_structured_data: bool = False
+
+    @property
+    def is_executable(self) -> bool:
+        return bool(
+            self.sql_where
+            or self.duplicate
+            or (self.blob_column and self.blob_pattern)
+            or self.row_predicate
+        )
 
 
 class FilterRegistry:

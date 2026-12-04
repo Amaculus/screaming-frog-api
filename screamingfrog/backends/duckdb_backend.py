@@ -843,11 +843,10 @@ class DuckDBBackend(CrawlBackend):
             normalized = f"{normalized}.csv"
         status_predicate = {
             "response_codes_internal_all.csv": None,
-            "response_codes_internal_success_(2xx).csv": '"Status Code" BETWEEN 200 AND 299',
-            "response_codes_internal_redirection_(3xx).csv": '"Status Code" BETWEEN 300 AND 399',
-            "response_codes_internal_client_error_(4xx).csv": '"Status Code" BETWEEN 400 AND 499',
-            "response_codes_internal_server_error_(5xx).csv": '"Status Code" BETWEEN 500 AND 599',
-            "response_codes_internal_no_response.csv": '("Status Code" IS NULL OR "Status Code" = 0)',
+            "response_codes_internal_success_(2xx).csv": 'TRY_CAST("Status Code" AS INTEGER) BETWEEN 200 AND 299',
+            "response_codes_internal_redirection_(3xx).csv": 'TRY_CAST("Status Code" AS INTEGER) BETWEEN 300 AND 399',
+            "response_codes_internal_client_error_(4xx).csv": 'TRY_CAST("Status Code" AS INTEGER) BETWEEN 400 AND 499',
+            "response_codes_internal_server_error_(5xx).csv": 'TRY_CAST("Status Code" AS INTEGER) BETWEEN 500 AND 599',
         }.get(normalized)
         if normalized not in {
             "response_codes_internal_all.csv",
@@ -855,7 +854,6 @@ class DuckDBBackend(CrawlBackend):
             "response_codes_internal_redirection_(3xx).csv",
             "response_codes_internal_client_error_(4xx).csv",
             "response_codes_internal_server_error_(5xx).csv",
-            "response_codes_internal_no_response.csv",
         }:
             return None
         relation = self._basic_internal_relation(filters)
@@ -886,11 +884,10 @@ class DuckDBBackend(CrawlBackend):
             normalized = f"{normalized}.csv"
         status_predicate = {
             "response_codes_internal_all.csv": None,
-            "response_codes_internal_success_(2xx).csv": '"Status Code" BETWEEN 200 AND 299',
-            "response_codes_internal_redirection_(3xx).csv": '"Status Code" BETWEEN 300 AND 399',
-            "response_codes_internal_client_error_(4xx).csv": '"Status Code" BETWEEN 400 AND 499',
-            "response_codes_internal_server_error_(5xx).csv": '"Status Code" BETWEEN 500 AND 599',
-            "response_codes_internal_no_response.csv": '("Status Code" IS NULL OR "Status Code" = 0)',
+            "response_codes_internal_success_(2xx).csv": 'TRY_CAST("Status Code" AS INTEGER) BETWEEN 200 AND 299',
+            "response_codes_internal_redirection_(3xx).csv": 'TRY_CAST("Status Code" AS INTEGER) BETWEEN 300 AND 399',
+            "response_codes_internal_client_error_(4xx).csv": 'TRY_CAST("Status Code" AS INTEGER) BETWEEN 400 AND 499',
+            "response_codes_internal_server_error_(5xx).csv": 'TRY_CAST("Status Code" AS INTEGER) BETWEEN 500 AND 599',
         }.get(normalized)
         if normalized not in {
             "response_codes_internal_all.csv",
@@ -898,7 +895,6 @@ class DuckDBBackend(CrawlBackend):
             "response_codes_internal_redirection_(3xx).csv",
             "response_codes_internal_client_error_(4xx).csv",
             "response_codes_internal_server_error_(5xx).csv",
-            "response_codes_internal_no_response.csv",
         }:
             return None
         relation = self.ensure_helper_relation("internal_common")
@@ -1169,12 +1165,14 @@ def _iter_internal_basic_rows_from_source(source_backend: Any) -> Iterator[dict[
     """
     if hasattr(source_backend, "sql"):
         try:
-            for row in source_backend.sql(sql):
+            for result in source_backend.sql(sql):
+                # Native SQLite reads report column names in upper case.
+                row = {str(key).upper(): value for key, value in result.items()}
                 yield {
-                    "Address": row.get("Address") or row.get("address") or row.get("ENCODED_URL"),
-                    "Status Code": row.get("Status Code")
-                    if "Status Code" in row
-                    else row.get("status_code", row.get("RESPONSE_CODE")),
+                    "Address": row.get("ADDRESS") or row.get("ENCODED_URL"),
+                    "Status Code": row.get("STATUS CODE")
+                    if "STATUS CODE" in row
+                    else row.get("STATUS_CODE", row.get("RESPONSE_CODE")),
                 }
             return
         except Exception:

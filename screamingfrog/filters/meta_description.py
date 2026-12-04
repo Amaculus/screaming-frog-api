@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from screamingfrog.filters.population import duplicate_in_table
 from screamingfrog.filters.registry import FilterDef, register_filter
 
 
@@ -37,6 +38,20 @@ def _description_value_expr() -> str:
     return "COALESCE(" + ", ".join(parts) + ")"
 
 
+def _repeated_description() -> str:
+    """The page gives more descriptions than it has distinct values."""
+    given = " + ".join(
+        f"CASE WHEN {_name_is_description(name)} AND {content} <> '' THEN 1 ELSE 0 END"
+        for name, content in zip(_META_NAME_COLUMNS, _META_CONTENT_COLUMNS)
+    )
+    distinct = (
+        "(SELECT COUNT(*) FROM APP.DUPLICATES_META_DESCRIPTION r "
+        "WHERE r.ENCODED_URL = APP.URLS.ENCODED_URL)"
+    )
+    # A crawl without the duplicate table rows says nothing about repetition.
+    return f"(({given}) > 1 AND {distinct} > 0 AND ({given}) > {distinct})"
+
+
 def register_meta_description_filters() -> None:
     desc_value = _description_value_expr()
     desc_exists = _description_exists_expr()
@@ -53,27 +68,32 @@ def register_meta_description_filters() -> None:
             tab="Meta Description",
             description="Missing meta description tag.",
             sql_where=f"NOT {desc_exists}",
+            population="html",
+            indexable_only=True,
         ),
         FilterDef(
             name="Duplicate",
             tab="Meta Description",
             description="Duplicate meta description text.",
-            sql_where="j.DUPLICATE_KEY IS NOT NULL",
-            join_table="APP.DUPLICATES_META_DESCRIPTION",
-            join_on="APP.URLS.ENCODED_URL = j.ENCODED_URL",
-            join_type="INNER",
+            duplicate=duplicate_in_table("APP.DUPLICATES_META_DESCRIPTION", _repeated_description()),
+            population="html",
+            indexable_only=True,
         ),
         FilterDef(
             name="Over X Characters",
             tab="Meta Description",
             description="Meta description over 155 characters.",
             sql_where=f"{desc_value} IS NOT NULL AND LENGTH({desc_value}) > 155",
+            population="html",
+            indexable_only=True,
         ),
         FilterDef(
             name="Below X Characters",
             tab="Meta Description",
             description="Meta description below 70 characters.",
             sql_where=f"{desc_value} IS NOT NULL AND LENGTH({desc_value}) < 70",
+            population="html",
+            indexable_only=True,
         ),
         FilterDef(
             name="Over X Pixels",
@@ -81,6 +101,8 @@ def register_meta_description_filters() -> None:
             description="Meta description over 985 pixels.",
             row_predicate=lambda row: _number(row.get("Meta Description 1 Pixel Width")) > 985,
             columns=["Meta Description 1 Pixel Width"],
+            population="html",
+            indexable_only=True,
         ),
         FilterDef(
             name="Below X Pixels",
@@ -88,12 +110,16 @@ def register_meta_description_filters() -> None:
             description="Meta description below 400 pixels.",
             row_predicate=lambda row: 0 < _number(row.get("Meta Description 1 Pixel Width")) < 400,
             columns=["Meta Description 1 Pixel Width"],
+            population="html",
+            indexable_only=True,
         ),
         FilterDef(
             name="Multiple",
             tab="Meta Description",
             description="Multiple meta description tags.",
             sql_where=f"{desc_count} > 1",
+            population="html",
+            indexable_only=True,
         ),
         FilterDef(
             name="Outside <head>",
@@ -102,6 +128,8 @@ def register_meta_description_filters() -> None:
             sql_where="j.META_DESCRIPTION_OUTSIDE_HEAD = 1",
             join_table="APP.HTML_VALIDATION_DATA",
             join_on="APP.URLS.ENCODED_URL = j.ENCODED_URL",
+            population="html",
+            indexable_only=True,
         ),
     ]
 

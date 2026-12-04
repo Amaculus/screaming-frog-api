@@ -193,3 +193,110 @@ def test_canonicalised_pages_are_not_indexable(indexability_site, tmp_path, opti
         }
         check(crawl, "Directives", "None", {"/none"})
         check(crawl, "Canonicals", "Non-Indexable Canonical", {"/to-canonicalised"})
+
+
+@pytest.fixture
+def population_site(native_project):
+    site = Site(native_project)
+    page = dict(title_1="Same title", title_2="", h1_1="Same h1", h1_2="", h2_1="Sub", h2_2="",
+                meta_name_1="description", meta_content_1="Shared description",
+                num_titles=1, num_h1=1)
+    for path in ("/a", "/b"):
+        site.url(path, **page)
+    others = {
+        "/canonicalised": dict(is_canonicalised=1),
+        "/noindex": dict(meta_name_2="robots", meta_content_2="noindex"),
+        "/paginated": {},
+    }
+    for path, values in others.items():
+        site.url(path, **{**page, **values})
+    site.link("/paginated", "/a", 8)
+    empty = dict(title_1="", h1_1="", h2_1="")
+    site.url("/empty", **empty)
+    site.url("/empty-noindex", **empty, meta_name_1="robots", meta_content_1="noindex")
+    site.url("/blocked", response_code=0, blocked_by_robots_txt=1, content_type="")
+    site.url("/timeout", response_code=0, content_type="")
+    site.url("/file.pdf", content_type="application/pdf")
+    site.url("/script.js", content_type="application/javascript")
+    site.url("/picture.png", content_type="image/png")
+    site.url("/gone", response_code=404)
+    site.url(EXTERNAL + "/page", **{**empty, "title_1": "Same title"})
+    site.url(EXTERNAL + "/picture.png", content_type="image/png")
+    # one page with the same heading twice
+    site.url("/twice", title_1="Twice", h1_1="Repeated", h1_2="repeated", h2_1="Own")
+    for path in ("/a", "/b", "/canonicalised", "/noindex", "/paginated", "/twice"):
+        address = BASE + path
+        title = "TWICE" if path == "/twice" else "SAME TITLE"
+        site.insert("duplicates_title", duplicate_key=title, encoded_url=address)
+        h1 = "REPEATED" if path == "/twice" else "SAME H1"
+        site.insert("duplicates_h1", duplicate_key=h1, encoded_url=address)
+        if path != "/twice":
+            site.insert("duplicates_meta_description", duplicate_key="SHARED DESCRIPTION",
+                        encoded_url=address)
+    return site.save()
+
+
+HTML_PAGES = {"/a", "/b", "/canonicalised", "/noindex", "/paginated", "/empty",
+              "/empty-noindex", "/twice"}
+INTERNAL = HTML_PAGES | {"/blocked", "/timeout", "/file.pdf", "/script.js", "/picture.png", "/gone"}
+
+
+@pytest.mark.parametrize("options", LOADS)
+def test_tabs_list_the_urls_the_spider_lists(population_site, tmp_path, options):
+    externals = {EXTERNAL + "/page", EXTERNAL + "/picture.png"}
+    expected = {
+        "internal_all": INTERNAL,
+        "security_all": INTERNAL,
+        "external_all": externals,
+        "page_titles_all": HTML_PAGES,
+        "h1_all": HTML_PAGES,
+        "structured_data_all": HTML_PAGES,
+        "canonicals_all": HTML_PAGES | {"/file.pdf"},
+        "directives_all": HTML_PAGES | {"/file.pdf", "/script.js", "/picture.png"},
+        "images_all": {"/picture.png", EXTERNAL + "/picture.png"},
+    }
+    with load(population_site, options, tmp_path) as crawl:
+        for tab, urls in expected.items():
+            assert paths(crawl.tab(tab)) == urls, tab
+            assert crawl.tab_count(tab) == len(urls), tab
+        assert paths(crawl.tab("H1")) == HTML_PAGES
+
+
+@pytest.mark.parametrize("options", LOADS)
+def test_on_page_filters_skip_non_indexable_and_paginated_pages(population_site, tmp_path, options):
+    with load(population_site, options, tmp_path) as crawl:
+        check(crawl, "Page Titles", "Missing", {"/empty"})
+        check(crawl, "H1", "Missing", {"/empty"})
+        check(crawl, "Page Titles", "Duplicate", {"/a", "/b"})
+        check(crawl, "H1", "Duplicate", {"/a", "/b", "/twice"})
+        check(crawl, "Meta Description", "Duplicate", {"/a", "/b"})
+        check(crawl, "Response Codes", "No Response", {"/timeout"})
+        check(crawl, "Directives", "Noindex", {"/noindex", "/empty-noindex"})
+
+
+def test_crawl_settings_are_followed(population_site, tmp_path):
+    folder = population_site / "serialised_data"
+    folder.mkdir()
+    (folder / "spiderconfig.json").write_text(
+        '{"crawlConfig": {"ignoreNonIndexableUrlsForIssues": false,'
+        ' "ignorePaginatedUrlsForDuplicateFilters": false}}'
+    )
+    with load(population_site, LOADS[1], tmp_path) as crawl:
+        check(crawl, "Page Titles", "Missing", {"/empty", "/empty-noindex"})
+        check(crawl, "Page Titles", "Duplicate",
+              {"/a", "/b", "/canonicalised", "/noindex", "/paginated"})
+
+
+@pytest.mark.parametrize("options", LOADS)
+def test_a_tab_named_after_a_filter_lists_what_the_filter_lists(population_site, tmp_path, options):
+    with load(population_site, options, tmp_path) as crawl:
+        assert paths(crawl.tab("page_titles_missing")) == {"/empty"}
+        assert crawl.tab_count("h1_missing") == 1
+        assert paths(crawl.tab("directives_noindex")) == {"/noindex", "/empty-noindex"}
+        assert paths(crawl.tab("response_codes_client_error_(4xx)")) == {"/gone"}
+
+
+def test_cached_response_code_counts_agree_with_their_rows(population_site, tmp_path):
+    with load(population_site, {}, tmp_path) as crawl:
+        tab = crawl.tab("response_codes_internal_client_error_(4xx)")
+        assert tab.count() == len(list(tab)) == 1
