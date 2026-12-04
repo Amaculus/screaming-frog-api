@@ -118,3 +118,45 @@ def hreflang_site(native_project):
 def test_hreflang_filters_list_internal_html_pages(hreflang_site, tmp_path, options, name, expected):
     with load(hreflang_site, options, tmp_path) as crawl:
         check(crawl, "Hreflang", name, expected)
+
+
+@pytest.fixture
+def many_annotations_site(native_project):
+    site = Site(native_project)
+    site.url("/many")
+    site.url("/none")
+    languages = ["en", "fr", "de", "nl", "es"]
+    for number, language in enumerate(languages):
+        site.url(f"/{language}")
+        site.link("/many", f"/{language}", 13, href_lang=language)
+        if number < 3:
+            site.link("/many", f"/{language}", 12, href_lang=language)
+    for language in ("it", "pt"):
+        site.url(f"/{language}")
+        site.insert("sitemap_results", sitemap_url=BASE + "/sitemap.xml", src=BASE + "/many",
+                    dst=BASE + f"/{language}", href_lang=language, path_type=0,
+                    element_path="", element_position="")
+    return site.save()
+
+
+@pytest.mark.parametrize("options", LOADS)
+def test_hreflang_tab_carries_every_annotation(many_annotations_site, tmp_path, options):
+    with load(many_annotations_site, options, tmp_path) as crawl:
+        rows = {row["Address"]: row for row in crawl.tab("hreflang_all")}
+        row = rows[BASE + "/many"]
+        assert [row[f"HTML hreflang {n}"] for n in range(1, 6)] == ["en", "fr", "de", "nl", "es"]
+        assert [row[f"HTML hreflang {n} URL"] for n in range(1, 6)] == [
+            BASE + path for path in ("/en", "/fr", "/de", "/nl", "/es")
+        ]
+        assert [row[f"HTTP hreflang {n}"] for n in range(1, 4)] == ["en", "fr", "de"]
+        assert [row[f"Sitemap hreflang {n} URL"] for n in (1, 2)] == [BASE + "/it", BASE + "/pt"]
+        assert rows[BASE + "/none"]["HTML hreflang 5"] is None
+        columns = [c for c in row if "hreflang" in c]
+        assert len(columns) == (5 + 3 + 2) * 2
+        assert list(row)[-2:] == ["Indexability", "Indexability Status"]
+        # a caller filter on a slot beyond the mapped ones
+        view = crawl.tab("hreflang_all").filter(**{"HTML hreflang 4": "nl"})
+        assert [r["Address"] for r in view] == [BASE + "/many"]
+        assert view.count() == 1
+        filtered = list(crawl.tab("Hreflang").filter(gui="Missing X-Default"))
+        assert filtered[0]["HTML hreflang 5"] == "es"

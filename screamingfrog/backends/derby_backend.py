@@ -81,6 +81,13 @@ _HREFLANG_MULTIMAP_TAB_KEYS = {
     "hreflang_non_canonical_return_links.csv",
     "hreflang_no_index_return_links.csv",
 }
+# "HTML hreflang 1", "HTTP hreflang 2 URL", "Sitemap hreflang 1": one pair of
+# columns per annotation, as many as the page with most of them needs.
+_HREFLANG_SLOT_RE = re.compile(r"^(HTML|HTTP|Sitemap) hreflang (\d+)( URL)?$")
+_HREFLANG_SLOT_KINDS = ("HTML", "HTTP", "Sitemap")
+_HREFLANG_LINK_KINDS = {13: "HTML", 12: "HTTP"}
+# Slots a tab always carries, whatever the crawl holds.
+_HREFLANG_MIN_SLOTS = {"HTML": 2, "HTTP": 1, "Sitemap": 1}
 _IMPLICIT_GUI_FILTER_BY_TAB_KEY = {
     "hreflang_multiple_entries.csv": ("Hreflang", "Multiple Entries"),
     "hreflang_not_using_canonical.csv": ("Hreflang", "Not Using Canonical"),
@@ -933,7 +940,17 @@ class DerbyBackend(CrawlBackend):
         columns = _tab_columns(self._mapping, key)
         if not columns:
             columns = _tab_columns(self._mapping, f"{key.removesuffix('.csv')}_all.csv")
-        return columns
+        if not any(_HREFLANG_SLOT_RE.match(column) for column in columns):
+            return columns
+        slots = [
+            f"{kind} hreflang {slot + 1}{suffix}"
+            for kind in _HREFLANG_SLOT_KINDS
+            for slot in range(self._hreflang_annotations()[1][kind])
+            for suffix in ("", " URL")
+        ]
+        others = [column for column in columns if not _HREFLANG_SLOT_RE.match(column)]
+        trailing = [c for c in others if c in ("Indexability", "Indexability Status")]
+        return [c for c in others if c not in trailing] + slots + trailing
 
     def get_tab(
         self, tab_name: str, filters: Optional[dict[str, Any]] = None
@@ -942,6 +959,7 @@ class DerbyBackend(CrawlBackend):
         gui_filter = filters.pop("__gui__", None)
         row_limit = filters.pop("__limit__", None)
         selected_columns = filters.pop("__columns__", None)
+        without_slots = filters.pop("__without_hreflang_slots__", False)
         normalized = _normalize_tab_name(tab_name)
         if normalized in _CHAIN_TAB_KEYS:
             yield from _iter_with_limit(self._get_chain_tab(normalized, filters), row_limit)
@@ -984,6 +1002,16 @@ class DerbyBackend(CrawlBackend):
             return
         if not entries:
             raise ValueError(f"No columns mapped for tab: {tab_name}")
+        if any(_HREFLANG_SLOT_RE.match(str(entry.get("csv_column"))) for entry in entries):
+            if not without_slots:
+                yield from self._get_hreflang_slot_tab(
+                    tab_name, filters, gui_filter, row_limit, selected_columns
+                )
+                return
+            entries = [
+                entry for entry in entries
+                if not _HREFLANG_SLOT_RE.match(str(entry.get("csv_column")))
+            ]
         # Projection must happen before SQL/extraction work. Keep the full row
         # for filtered reports whose predicates may depend on unselected fields.
         if selected_columns is not None and not filters and not gui_defs:
@@ -1318,6 +1346,107 @@ class DerbyBackend(CrawlBackend):
             if bounded_limit is not None and yielded >= bounded_limit:
                 break
 
+    def _get_hreflang_slot_tab(
+        self,
+        tab_name: str,
+        filters: dict[str, Any],
+        gui_filter: Any,
+        row_limit: Any,
+        selected_columns: Optional[Sequence[str]],
+    ) -> Iterator[dict[str, Any]]:
+        """A hreflang tab with every annotation of every page.
+
+        The mapped columns come from the ordinary query; the slot columns are
+        filled from one pass over the annotations, in stored (document) order.
+        """
+        slot_filters = {k: v for k, v in filters.items() if _is_hreflang_slot_key(k)}
+        query: dict[str, Any] = {
+            k: v for k, v in filters.items() if k not in slot_filters
+        }
+        query["__without_hreflang_slots__"] = True
+        if gui_filter is not None:
+            query["__gui__"] = gui_filter
+        if row_limit is not None and not slot_filters:
+            query["__limit__"] = row_limit
+        base_rows = list(self.get_tab(tab_name, filters=query))
+        if not base_rows:
+            return
+        annotations, tab_width = self._hreflang_annotations()
+        width = dict(tab_width)
+        for row in base_rows:
+            for kind, pairs in annotations.get(str(row.get("Address")), {}).items():
+                width[kind] = max(width[kind], len(pairs))
+
+        def assemble() -> Iterator[dict[str, Any]]:
+            for row in base_rows:
+                page = annotations.get(str(row.get("Address")), {})
+                output = {
+                    k: v for k, v in row.items()
+                    if k not in ("Indexability", "Indexability Status")
+                }
+                for kind in _HREFLANG_SLOT_KINDS:
+                    pairs = page.get(kind, [])
+                    for slot in range(width[kind]):
+                        language, url = pairs[slot] if slot < len(pairs) else (None, None)
+                        output[f"{kind} hreflang {slot + 1}"] = language
+                        output[f"{kind} hreflang {slot + 1} URL"] = url
+                for column in ("Indexability", "Indexability Status"):
+                    if column in row:
+                        output[column] = row[column]
+                norm = _normalize_filters(slot_filters)
+                if norm and not _row_matches_filters(output, norm):
+                    continue
+                if selected_columns is not None:
+                    output = {k: v for k, v in output.items() if k in selected_columns}
+                yield output
+
+        yield from _iter_with_limit(assemble(), row_limit)
+
+    def _hreflang_annotations(
+        self,
+    ) -> tuple[dict[str, dict[str, list[tuple[Any, Any]]]], dict[str, int]]:
+        """Annotations per page and kind, and the slot count of the Hreflang tab."""
+        cached = getattr(self, "_hreflang_annotation_cache", None)
+        if cached is not None:
+            return cached
+        cursor = self._conn.cursor()
+        # LINKS alone, so that no join order disturbs the stored link order.
+        cursor.execute(
+            "SELECT SRC_ID, DST_ID, LINK_TYPE, HREF_LANG FROM APP.LINKS "
+            "WHERE LINK_TYPE IN (12, 13)"
+        )
+        links = list(_iter_cursor_rows(cursor))
+        cursor = self._conn.cursor()
+        cursor.execute(
+            "SELECT ID, ENCODED_URL FROM APP.UNIQUE_URLS WHERE ID IN "
+            "(SELECT SRC_ID FROM APP.LINKS WHERE LINK_TYPE IN (12, 13)) OR ID IN "
+            "(SELECT DST_ID FROM APP.LINKS WHERE LINK_TYPE IN (12, 13))"
+        )
+        urls = {row[0]: str(row[1]) for row in _iter_cursor_rows(cursor)}
+        annotations: dict[str, dict[str, list[tuple[Any, Any]]]] = {}
+
+        def add(source: Any, kind: str, language: Any, url: Any) -> None:
+            annotations.setdefault(str(source), {}).setdefault(kind, []).append((language, url))
+
+        for source, target, link_type, language in links:
+            if source in urls:
+                add(urls[source], _HREFLANG_LINK_KINDS[int(link_type)], language, urls.get(target))
+        existing_tables = getattr(self, "_existing_tables", frozenset())
+        if not _table_references_absent("APP.SITEMAP_RESULTS", existing_tables):
+            cursor = self._conn.cursor()
+            cursor.execute("SELECT SRC, DST, HREF_LANG FROM APP.SITEMAP_RESULTS")
+            for source, target, language in _iter_cursor_rows(cursor):
+                add(source, "Sitemap", language, target)
+
+        cursor = self._conn.cursor()
+        cursor.execute(f"SELECT ENCODED_URL FROM APP.URLS WHERE {population_sql('html')}")
+        width = dict(_HREFLANG_MIN_SLOTS)
+        for row in _iter_cursor_rows(cursor):
+            for kind, pairs in annotations.get(str(row[0]), {}).items():
+                width[kind] = max(width[kind], len(pairs))
+        self._hreflang_annotation_cache = (annotations, width)
+        return self._hreflang_annotation_cache
+
     def _gui_where_parts(self, gui_defs: Sequence[Any]) -> list[str]:
         """The WHERE conditions of GUI filters: tab population, then predicate."""
         parts: list[str] = []
@@ -1405,6 +1534,11 @@ class DerbyBackend(CrawlBackend):
             return 0
         if not entries:
             raise ValueError(f"No columns mapped for tab: {tab_name}")
+        if any(_is_hreflang_slot_key(key) for key in active_filters):
+            fallback_filters = dict(active_filters)
+            if gui_filter is not None:
+                fallback_filters["__gui__"] = gui_filter
+            return sum(1 for _ in self.get_tab(tab_name, filters=fallback_filters))
 
         known_columns = getattr(self, "_known_table_columns", {})
         where_parts: list[str] = []
@@ -3830,6 +3964,10 @@ def _tab_columns(mapping: dict[str, Any], tab_key: str) -> list[str]:
         for entry in (entries or [])
         if entry.get("csv_column")
     ]
+
+
+def _is_hreflang_slot_key(key: Any) -> bool:
+    return re.match(r"^(html|http|sitemap)_hreflang_\d+(_url)?$", _normalize_key(str(key))) is not None
 
 
 def _normalize_filters(filters: dict[str, Any]) -> dict[str, Any]:
