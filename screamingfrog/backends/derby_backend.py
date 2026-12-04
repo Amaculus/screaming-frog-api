@@ -15,6 +15,7 @@ import zipfile
 import zlib
 from collections import defaultdict
 from contextvars import ContextVar
+from itertools import chain
 from pathlib import Path
 from typing import Any, Iterator, Optional, Sequence
 from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
@@ -30,7 +31,17 @@ from screamingfrog.db.derby import (
 )
 from screamingfrog.filters.hreflang import PAGE_FILTER_NAMES
 from screamingfrog.filters.names import make_tab_filename, normalize_name
+from screamingfrog.db.crawl_config import CrawlSettings, read_crawl_settings
+from screamingfrog.filters.link_reports import LINK_REPORTS
+from screamingfrog.filters.population import (
+    MAPPING_EXPRESSIONS,
+    TAB_POPULATIONS,
+    indexable_sql,
+    paginated_sql,
+    population_sql,
+)
 from screamingfrog.filters.registry import get_filter
+from screamingfrog.filters.unavailable import find_past_unavailable
 from screamingfrog.models import InternalPage, Link
 
 logger = logging.getLogger(__name__)
@@ -80,6 +91,13 @@ _HREFLANG_MULTIMAP_TAB_KEYS = {
     "hreflang_non_canonical_return_links.csv",
     "hreflang_no_index_return_links.csv",
 }
+# "HTML hreflang 1", "HTTP hreflang 2 URL", "Sitemap hreflang 1": one pair of
+# columns per annotation, as many as the page with most of them needs.
+_HREFLANG_SLOT_RE = re.compile(r"^(HTML|HTTP|Sitemap) hreflang (\d+)( URL)?$")
+_HREFLANG_SLOT_KINDS = ("HTML", "HTTP", "Sitemap")
+_HREFLANG_LINK_KINDS = {13: "HTML", 12: "HTTP"}
+# Slots a tab always carries, whatever the crawl holds.
+_HREFLANG_MIN_SLOTS = {"HTML": 2, "HTTP": 1, "Sitemap": 1}
 _IMPLICIT_GUI_FILTER_BY_TAB_KEY = {
     "hreflang_multiple_entries.csv": ("Hreflang", "Multiple Entries"),
     "hreflang_not_using_canonical.csv": ("Hreflang", "Not Using Canonical"),
@@ -91,6 +109,87 @@ _IMPLICIT_GUI_FILTER_BY_TAB_KEY = {
     "hreflang_missing_self_reference.csv": ("Hreflang", "Missing Self Reference"),
     "hreflang_missing_xdefault.csv": ("Hreflang", "Missing X-Default"),
     "hreflang_missing_x-default.csv": ("Hreflang", "Missing X-Default"),
+    # A report named after a GUI filter lists what the filter lists. Only
+    # filters established against Spider exports are here.
+    "canonicals_canonicalised.csv": ("Canonicals", "Canonicalised"),
+    "canonicals_contains_canonical.csv": ("Canonicals", "Contains Canonical"),
+    "canonicals_missing.csv": ("Canonicals", "Missing"),
+    "canonicals_multiple.csv": ("Canonicals", "Multiple"),
+    "canonicals_multiple_conflicting.csv": ("Canonicals", "Multiple Conflicting"),
+    "canonicals_nonindexable_canonical.csv": ("Canonicals", "Non-Indexable Canonical"),
+    "canonicals_self_referencing.csv": ("Canonicals", "Self Referencing"),
+    "page_titles_over_60_characters.csv": ("Page Titles", "Over X Characters"),
+    "page_titles_below_30_characters.csv": ("Page Titles", "Below X Characters"),
+    "meta_description_over_155_characters.csv": ("Meta Description", "Over X Characters"),
+    "meta_description_below_70_characters.csv": ("Meta Description", "Below X Characters"),
+    "h1_over_70_characters.csv": ("H1", "Over X Characters"),
+    "h2_over_70_characters.csv": ("H2", "Over X Characters"),
+    "pagination_contains_pagination.csv": ("Pagination", "Contains Pagination"),
+    "pagination_first_page.csv": ("Pagination", "First Page"),
+    "pagination_paginated_2_pages.csv": ("Pagination", "Paginated 2+ Pages"),
+    "canonicals_contains_fragment_url.csv": ("Canonicals", "Contains Fragment URL"),
+    "directives_follow.csv": ("Directives", "Follow"),
+    "directives_index.csv": ("Directives", "Index"),
+    "directives_maximagepreview.csv": ("Directives", "Max-Image-Preview"),
+    "directives_maxsnippet.csv": ("Directives", "Max-Snippet"),
+    "directives_maxvideopreview.csv": ("Directives", "Max-Video-Preview"),
+    "directives_noarchive.csv": ("Directives", "NoArchive"),
+    "directives_noimageindex.csv": ("Directives", "NoImageIndex"),
+    "directives_noodp.csv": ("Directives", "NoODP"),
+    "directives_nosnippet.csv": ("Directives", "NoSnippet"),
+    "directives_notranslate.csv": ("Directives", "NoTranslate"),
+    "directives_noydir.csv": ("Directives", "NoYDIR"),
+    "directives_nofollow.csv": ("Directives", "Nofollow"),
+    "directives_noindex.csv": ("Directives", "Noindex"),
+    "directives_none.csv": ("Directives", "None"),
+    "directives_refresh.csv": ("Directives", "Refresh"),
+    "directives_unavailable_after.csv": ("Directives", "Unavailable_After"),
+    "h1_alt_text_in_h1.csv": ("H1", "Alt Text in H1"),
+    "h1_duplicate.csv": ("H1", "Duplicate"),
+    "h1_missing.csv": ("H1", "Missing"),
+    "h1_multiple.csv": ("H1", "Multiple"),
+    "h1_nonsequential.csv": ("H1", "Non-Sequential"),
+    "h2_duplicate.csv": ("H2", "Duplicate"),
+    "h2_missing.csv": ("H2", "Missing"),
+    "h2_multiple.csv": ("H2", "Multiple"),
+    "h2_nonsequential.csv": ("H2", "Non-Sequential"),
+    "hreflang_contains_hreflang.csv": ("Hreflang", "Contains hreflang"),
+    "images_alt_text_over_100_characters.csv": ("Images", "Alt Text Over X Characters"),
+    "images_missing_alt_attribute.csv": ("Images", "Missing Alt Attribute"),
+    "images_missing_alt_text.csv": ("Images", "Missing Alt Text"),
+    "images_missing_size_attributes.csv": ("Images", "Missing Size Attributes"),
+    "images_over_100_kb.csv": ("Images", "Over X KB"),
+    "meta_description_duplicate.csv": ("Meta Description", "Duplicate"),
+    "meta_description_missing.csv": ("Meta Description", "Missing"),
+    "meta_description_outside_head.csv": ("Meta Description", "Outside <head>"),
+    "meta_keywords_missing.csv": ("Meta Keywords", "Missing"),
+    "meta_keywords_multiple.csv": ("Meta Keywords", "Multiple"),
+    "page_titles_duplicate.csv": ("Page Titles", "Duplicate"),
+    "page_titles_missing.csv": ("Page Titles", "Missing"),
+    "page_titles_multiple.csv": ("Page Titles", "Multiple"),
+    "page_titles_outside_head.csv": ("Page Titles", "Outside <head>"),
+    "page_titles_same_as_h1.csv": ("Page Titles", "Same as H1"),
+    "response_codes_blocked_by_robots_txt.csv": ("Response Codes", "Blocked by Robots.txt"),
+    "response_codes_client_error_(4xx).csv": ("Response Codes", "Client Error (4xx)"),
+    "response_codes_external_blocked_by_robots_txt.csv": ("Response Codes", "External Blocked by Robots.txt"),
+    "response_codes_external_client_error_(4xx).csv": ("Response Codes", "External Client Error (4xx)"),
+    "response_codes_external_no_response.csv": ("Response Codes", "External No Response"),
+    "response_codes_external_redirection_(3xx).csv": ("Response Codes", "External Redirection (3xx)"),
+    "response_codes_external_server_error_(5xx).csv": ("Response Codes", "External Server Error (5xx)"),
+    "response_codes_external_success_(2xx).csv": ("Response Codes", "External Success (2xx)"),
+    "response_codes_internal_blocked_resource.csv": ("Response Codes", "Internal Blocked Resource"),
+    "response_codes_internal_blocked_by_robots_txt.csv": ("Response Codes", "Internal Blocked by Robots.txt"),
+    "response_codes_internal_client_error_(4xx).csv": ("Response Codes", "Internal Client Error (4xx)"),
+    "response_codes_internal_no_response.csv": ("Response Codes", "Internal No Response"),
+    "response_codes_internal_redirection_(3xx).csv": ("Response Codes", "Internal Redirection (3xx)"),
+    "response_codes_internal_redirection_(meta_refresh).csv": ("Response Codes", "Internal Redirection (Meta Refresh)"),
+    "response_codes_internal_server_error_(5xx).csv": ("Response Codes", "Internal Server Error (5xx)"),
+    "response_codes_internal_success_(2xx).csv": ("Response Codes", "Internal Success (2xx)"),
+    "response_codes_no_response.csv": ("Response Codes", "No Response"),
+    "response_codes_redirection_(3xx).csv": ("Response Codes", "Redirection (3xx)"),
+    "response_codes_redirection_(meta_refresh).csv": ("Response Codes", "Redirection (Meta Refresh)"),
+    "response_codes_server_error_(5xx).csv": ("Response Codes", "Server Error (5xx)"),
+    "response_codes_success_(2xx).csv": ("Response Codes", "Success (2xx)"),
 }
 _LANGUAGE_TAB_KEYS = {
     "spelling_and_grammar_errors.csv",
@@ -150,7 +249,7 @@ _ACCESSIBILITY_TAB_KEYS = {
 # When upgrading the pinned Spider version: re-verify EVERY id below against a
 # fresh crawl's APP.PAGE_SPEED_API payloads before changing the pin.
 # ---------------------------------------------------------------------------
-PAGESPEED_PINNED_SPIDER_VERSION = "22.2"
+PAGESPEED_PINNED_SPIDER_VERSION = "22.2 (insight audits: 25.2)"
 PAGESPEED_AUDIT_IDS: dict[str, str] = {
     "avoid_excessive_dom_size_report.csv": "dom-size",
     "avoid_large_layout_shifts_report.csv": "layout-shifts",
@@ -190,6 +289,35 @@ PAGESPEED_OPPORTUNITY_AUDIT_IDS: dict[str, str] = {
     "Avoid Serving Legacy JavaScript to Modern Browsers": "legacy-javascript",
     "Preconnect to Required Origins": "uses-rel-preconnect",
     "Avoid Multiple Page Redirects": "redirects",
+}
+
+
+# Lighthouse 13 (SF 23 and later) replaced these audits with "insight" audits.
+# A report reads the insight audit when a payload has no audit of the old id.
+# Reports without an entry lost their audit and still raise.
+PAGESPEED_INSIGHT_AUDIT_IDS: dict[str, str] = {
+    "avoid_excessive_dom_size_report.csv": "dom-size-insight",
+    "avoid_large_layout_shifts_report.csv": "cls-culprits-insight",
+    "avoid_serving_legacy_javascript_to_modern_browsers_report.csv": "legacy-javascript-insight",
+    "serve_static_assets_with_an_efficient_cache_policy_report.csv": "cache-insight",
+}
+# The opportunities summary of an insight crawl, with the Spider's labels:
+# label -> (audit id, how affected pages and savings are read).
+PAGESPEED_INSIGHT_OPPORTUNITIES: dict[str, tuple[str, str]] = {
+    "Use Efficient Cache Lifetimes": ("cache-insight", "cache"),
+    "Render Blocking Requests": ("render-blocking-insight", "blocking"),
+    "Forced Reflow": ("forced-reflow-insight", "reflow"),
+    "Reduce Unused JavaScript": ("unused-javascript", "savings"),
+    "Improve Image Delivery": ("image-delivery-insight", "bytes"),
+    "Reduce Unused CSS": ("unused-css-rules", "savings"),
+    "Legacy JavaScript": ("legacy-javascript-insight", "bytes"),
+    "Minify CSS": ("unminified-css", "savings"),
+    "Minify JavaScript": ("unminified-javascript", "savings"),
+    # No export has shown these with a value: zero when no page is affected,
+    # otherwise unknown.
+    "Font Display": ("font-display-insight", "unverified"),
+    "Preconnect Candidates": ("network-dependency-tree-insight", "preconnect"),
+    "Duplicated JavaScript": ("duplicated-javascript-insight", "unverified"),
 }
 
 
@@ -335,6 +463,10 @@ class DerbyBackend(CrawlBackend):
         self._table, self._column_map = _resolve_internal_mapping(self._mapping)
         self._conn = self._open_connection(derby_jar)
         try:
+            self._past_unavailable = self._find_past_unavailable()
+            if self._past_unavailable:
+                # Write this crawl's values into the Indexability expressions.
+                self._mapping = _load_mapping(mapping_path, self._past_unavailable)
             self._internal_columns = _fetch_column_names(self._conn, self._table)
             self._internal_is_internal_col = _resolve_column_name(
                 self._internal_columns, "IS_INTERNAL"
@@ -932,7 +1064,17 @@ class DerbyBackend(CrawlBackend):
         columns = _tab_columns(self._mapping, key)
         if not columns:
             columns = _tab_columns(self._mapping, f"{key.removesuffix('.csv')}_all.csv")
-        return columns
+        if not any(_HREFLANG_SLOT_RE.match(column) for column in columns):
+            return columns
+        slots = [
+            f"{kind} hreflang {slot + 1}{suffix}"
+            for kind in _HREFLANG_SLOT_KINDS
+            for slot in range(self._hreflang_annotations()[1][kind])
+            for suffix in ("", " URL")
+        ]
+        others = [column for column in columns if not _HREFLANG_SLOT_RE.match(column)]
+        trailing = [c for c in others if c in ("Indexability", "Indexability Status")]
+        return [c for c in others if c not in trailing] + slots + trailing
 
     def get_tab(
         self, tab_name: str, filters: Optional[dict[str, Any]] = None
@@ -941,6 +1083,7 @@ class DerbyBackend(CrawlBackend):
         gui_filter = filters.pop("__gui__", None)
         row_limit = filters.pop("__limit__", None)
         selected_columns = filters.pop("__columns__", None)
+        without_slots = filters.pop("__without_hreflang_slots__", False)
         normalized = _normalize_tab_name(tab_name)
         if normalized in _CHAIN_TAB_KEYS:
             yield from _iter_with_limit(self._get_chain_tab(normalized, filters), row_limit)
@@ -983,6 +1126,16 @@ class DerbyBackend(CrawlBackend):
             return
         if not entries:
             raise ValueError(f"No columns mapped for tab: {tab_name}")
+        if any(_HREFLANG_SLOT_RE.match(str(entry.get("csv_column"))) for entry in entries):
+            if not without_slots:
+                yield from self._get_hreflang_slot_tab(
+                    tab_name, filters, gui_filter, row_limit, selected_columns
+                )
+                return
+            entries = [
+                entry for entry in entries
+                if not _HREFLANG_SLOT_RE.match(str(entry.get("csv_column")))
+            ]
         # Projection must happen before SQL/extraction work. Keep the full row
         # for filtered reports whose predicates may depend on unselected fields.
         if selected_columns is not None and not filters and not gui_defs:
@@ -1161,9 +1314,16 @@ class DerbyBackend(CrawlBackend):
             if where:
                 where_parts.append(where)
 
-        for filt in gui_defs:
-            if filt.sql_where:
-                where_parts.append(f"({_normalize_gui_where_sql(filt.sql_where)})")
+        where_parts.extend(self._gui_where_parts(gui_defs))
+        where_parts.extend(_tab_population_parts(self._mapping, tab_name, gui_defs, table))
+        link_parts, link_targets = self._link_report(tab_name, gui_defs, table)
+        where_parts.extend(link_parts)
+        if link_targets is not None:
+            if not link_targets:
+                return
+            # after the mapped columns, so no output index moves
+            select_cols = f"{select_cols}, {table}.DST_ID"
+            sql = f"SELECT {select_cols} FROM {table}{join_sql}"
 
         if where_parts:
             sql = f"{sql} WHERE {' AND '.join(where_parts)}"
@@ -1175,7 +1335,7 @@ class DerbyBackend(CrawlBackend):
                 bounded_limit = 0
             if bounded_limit == 0:
                 return
-            if not post_filters and not blob_checks:
+            if not post_filters and not blob_checks and link_targets is None:
                 sql = f"{sql} FETCH FIRST {bounded_limit} ROWS ONLY"
 
         supplementary_specs = {
@@ -1224,6 +1384,8 @@ class DerbyBackend(CrawlBackend):
         cursor.execute(sql, params)
         yielded = 0
         for row in _iter_cursor_rows(cursor):
+            if link_targets is not None and row[-1] not in link_targets:
+                continue
             if blob_checks and not _row_matches_blob_patterns(row, blob_checks, blob_indexes):
                 continue
             parsed_headers: dict[str, dict[str, list[str]]] = {}
@@ -1319,6 +1481,194 @@ class DerbyBackend(CrawlBackend):
             if bounded_limit is not None and yielded >= bounded_limit:
                 break
 
+    def _get_hreflang_slot_tab(
+        self,
+        tab_name: str,
+        filters: dict[str, Any],
+        gui_filter: Any,
+        row_limit: Any,
+        selected_columns: Optional[Sequence[str]],
+    ) -> Iterator[dict[str, Any]]:
+        """A hreflang tab with every annotation of every page.
+
+        The mapped columns come from the ordinary query; the slot columns are
+        filled from one pass over the annotations, in stored (document) order.
+        """
+        slot_filters = {k: v for k, v in filters.items() if _is_hreflang_slot_key(k)}
+        query: dict[str, Any] = {
+            k: v for k, v in filters.items() if k not in slot_filters
+        }
+        query["__without_hreflang_slots__"] = True
+        if gui_filter is not None:
+            query["__gui__"] = gui_filter
+        if row_limit is not None and not slot_filters:
+            query["__limit__"] = row_limit
+        base_rows = list(self.get_tab(tab_name, filters=query))
+        if not base_rows:
+            return
+        annotations, tab_width = self._hreflang_annotations()
+        width = dict(tab_width)
+        for row in base_rows:
+            for kind, pairs in annotations.get(str(row.get("Address")), {}).items():
+                width[kind] = max(width[kind], len(pairs))
+
+        def assemble() -> Iterator[dict[str, Any]]:
+            for row in base_rows:
+                page = annotations.get(str(row.get("Address")), {})
+                output = {
+                    k: v for k, v in row.items()
+                    if k not in ("Indexability", "Indexability Status")
+                }
+                for kind in _HREFLANG_SLOT_KINDS:
+                    pairs = page.get(kind, [])
+                    for slot in range(width[kind]):
+                        language, url = pairs[slot] if slot < len(pairs) else (None, None)
+                        output[f"{kind} hreflang {slot + 1}"] = language
+                        output[f"{kind} hreflang {slot + 1} URL"] = url
+                for column in ("Indexability", "Indexability Status"):
+                    if column in row:
+                        output[column] = row[column]
+                norm = _normalize_filters(slot_filters)
+                if norm and not _row_matches_filters(output, norm):
+                    continue
+                if selected_columns is not None:
+                    output = {k: v for k, v in output.items() if k in selected_columns}
+                yield output
+
+        yield from _iter_with_limit(assemble(), row_limit)
+
+    def _hreflang_annotations(
+        self,
+    ) -> tuple[dict[str, dict[str, list[tuple[Any, Any]]]], dict[str, int]]:
+        """Annotations per page and kind, and the slot count of the Hreflang tab."""
+        cached = getattr(self, "_hreflang_annotation_cache", None)
+        if cached is not None:
+            return cached
+        cursor = self._conn.cursor()
+        # LINKS alone, so that no join order disturbs the stored link order.
+        cursor.execute(
+            "SELECT SRC_ID, DST_ID, LINK_TYPE, HREF_LANG FROM APP.LINKS "
+            "WHERE LINK_TYPE IN (12, 13)"
+        )
+        links = list(_iter_cursor_rows(cursor))
+        cursor = self._conn.cursor()
+        cursor.execute(
+            "SELECT ID, ENCODED_URL FROM APP.UNIQUE_URLS WHERE ID IN "
+            "(SELECT SRC_ID FROM APP.LINKS WHERE LINK_TYPE IN (12, 13)) OR ID IN "
+            "(SELECT DST_ID FROM APP.LINKS WHERE LINK_TYPE IN (12, 13))"
+        )
+        urls = {row[0]: str(row[1]) for row in _iter_cursor_rows(cursor)}
+        annotations: dict[str, dict[str, list[tuple[Any, Any]]]] = {}
+
+        def add(source: Any, kind: str, language: Any, url: Any) -> None:
+            annotations.setdefault(str(source), {}).setdefault(kind, []).append((language, url))
+
+        for source, target, link_type, language in links:
+            if source in urls:
+                add(urls[source], _HREFLANG_LINK_KINDS[int(link_type)], language, urls.get(target))
+        existing_tables = getattr(self, "_existing_tables", frozenset())
+        if not _table_references_absent("APP.SITEMAP_RESULTS", existing_tables):
+            cursor = self._conn.cursor()
+            cursor.execute("SELECT SRC, DST, HREF_LANG FROM APP.SITEMAP_RESULTS")
+            for source, target, language in _iter_cursor_rows(cursor):
+                add(source, "Sitemap", language, target)
+
+        cursor = self._conn.cursor()
+        cursor.execute(f"SELECT ENCODED_URL FROM APP.URLS WHERE {population_sql('html')}")
+        width = dict(_HREFLANG_MIN_SLOTS)
+        for row in _iter_cursor_rows(cursor):
+            for kind, pairs in annotations.get(str(row[0]), {}).items():
+                width[kind] = max(width[kind], len(pairs))
+        self._hreflang_annotation_cache = (annotations, width)
+        return self._hreflang_annotation_cache
+
+    def _find_past_unavailable(self) -> tuple:
+        try:
+            columns = _fetch_column_names(self._conn, "APP.URLS")
+            return find_past_unavailable(self._conn, columns)
+        except Exception:
+            logger.warning("unavailable_after dates unreadable", exc_info=True)
+            return ()
+
+    def _gui_where_parts(self, gui_defs: Sequence[Any]) -> list[str]:
+        """The WHERE conditions of GUI filters: the URLs that take part, then the predicate."""
+        parts: list[str] = []
+        for filt in gui_defs:
+            settings = self.crawl_settings
+            indexable_only = filt.indexable_only and settings.ignore_non_indexable
+            unpaginated = bool(filt.duplicate) and settings.ignore_paginated_duplicates
+
+            def eligible(alias: str) -> str:
+                conditions = [population_sql(filt.population, alias)] if filt.population else []
+                if indexable_only:
+                    conditions.append(indexable_sql(alias, self._past_unavailable))
+                if unpaginated:
+                    conditions.append(f"NOT {paginated_sql(alias)}")
+                return " AND ".join(conditions) or "1 = 1"
+
+            if filt.population or indexable_only or unpaginated:
+                parts.append(f"({eligible('APP.URLS')})")
+            if filt.duplicate:
+                parts.append(f"({filt.duplicate(eligible)})")
+            if filt.sql_where:
+                parts.append(f"({_normalize_gui_where_sql(filt.sql_where)})")
+            if filt.needs_structured_data and settings.structured_data_extracted is False:
+                parts.append("(1 = 0)")
+        return parts
+
+    def _link_report(
+        self, tab_name: str, gui_defs: Sequence[Any], table: str
+    ) -> tuple[list[str], Optional[set]]:
+        """The links of a bulk link report with an established population.
+
+        Returns WHERE conditions on the link and, for a report defined by its
+        targets, the ids a link must point at. The ids are looked up first: a
+        nested subquery is evaluated per link row by Derby.
+        """
+        if gui_defs or str(table).upper() != "APP.LINKS":
+            return [], None
+        report = LINK_REPORTS.get(_normalize_tab_name(tab_name))
+        if report is None:
+            return [], None
+        parts = [f"({report.where})"] if report.where else []
+        conditions: list[str] = []
+        join = ""
+        if report.target_where:
+            conditions.append(report.target_where)
+        if report.target_filter:
+            filt = get_filter(*report.target_filter)
+            if filt.join_table:
+                join = f" {filt.join_type} JOIN {filt.join_table} j ON {filt.join_on}"
+            conditions.extend(self._gui_where_parts([filt]))
+        if not conditions and not report.target_url_where:
+            return parts, None
+        cursor = self._conn.cursor()
+        if report.target_url_where:
+            cursor.execute(
+                f"SELECT ID FROM APP.UNIQUE_URLS WHERE {report.target_url_where}"
+            )
+            return parts, {row[0] for row in _iter_cursor_rows(cursor)}
+        cursor.execute(
+            f"SELECT APP.URLS.ENCODED_URL FROM APP.URLS{join} "
+            f"WHERE {' AND '.join(f'({condition})' for condition in conditions)}"
+        )
+        urls = {row[0] for row in _iter_cursor_rows(cursor)}
+        if not urls:
+            return parts, set()
+        cursor = self._conn.cursor()
+        cursor.execute("SELECT ID, ENCODED_URL FROM APP.UNIQUE_URLS")
+        return parts, {row[0] for row in _iter_cursor_rows(cursor) if row[1] in urls}
+
+    @property
+    def crawl_settings(self) -> CrawlSettings:
+        """The settings of the crawl that change what its filters list."""
+        settings = getattr(self, "_crawl_settings", None)
+        if settings is None:
+            source = getattr(self, "db_path", None)
+            settings = read_crawl_settings(source) if source else CrawlSettings()
+            self._crawl_settings = settings
+        return settings
+
     def tab_count(self, tab_name: str, filters: Optional[dict[str, Any]] = None) -> int:
         active_filters = dict(filters or {})
         gui_filter = active_filters.pop("__gui__", None)
@@ -1396,6 +1746,11 @@ class DerbyBackend(CrawlBackend):
             return 0
         if not entries:
             raise ValueError(f"No columns mapped for tab: {tab_name}")
+        if any(_is_hreflang_slot_key(key) for key in active_filters):
+            fallback_filters = dict(active_filters)
+            if gui_filter is not None:
+                fallback_filters["__gui__"] = gui_filter
+            return sum(1 for _ in self.get_tab(tab_name, filters=fallback_filters))
 
         known_columns = getattr(self, "_known_table_columns", {})
         where_parts: list[str] = []
@@ -1424,9 +1779,10 @@ class DerbyBackend(CrawlBackend):
         )
         if where:
             where_parts.append(where)
-        for filt in gui_defs:
-            if filt.sql_where:
-                where_parts.append(f"({_normalize_gui_where_sql(filt.sql_where)})")
+        where_parts.extend(self._gui_where_parts(gui_defs))
+        where_parts.extend(_tab_population_parts(self._mapping, tab_name, gui_defs, table))
+        link_parts, link_targets = self._link_report(tab_name, gui_defs, table)
+        where_parts.extend(link_parts)
 
         blob_checks = _resolve_blob_checks(gui_defs)
         if post_filters or blob_checks or any(filt.row_predicate for filt in gui_defs):
@@ -1435,11 +1791,14 @@ class DerbyBackend(CrawlBackend):
                 fallback_filters["__gui__"] = gui_filter
             return sum(1 for _ in self.get_tab(tab_name, filters=fallback_filters))
 
-        sql = f"SELECT COUNT(*) FROM {table}{join_sql}"
+        counted = "COUNT(*)" if link_targets is None else f"{table}.DST_ID"
+        sql = f"SELECT {counted} FROM {table}{join_sql}"
         if where_parts:
             sql = f"{sql} WHERE {' AND '.join(where_parts)}"
         cursor = self._conn.cursor()
         cursor.execute(sql, params)
+        if link_targets is not None:
+            return sum(1 for row in _iter_cursor_rows(cursor) if row[0] in link_targets)
         row = cursor.fetchone()
         return int(row[0]) if row and row[0] is not None else 0
 
@@ -2058,10 +2417,15 @@ class DerbyBackend(CrawlBackend):
         for encoded_url, json_blob in _iter_cursor_rows(cursor):
             payload = _decode_gzip_json_blob(json_blob)
             audits = payload.get("lighthouseResult", {}).get("audits", {})
+            insight_key = PAGESPEED_INSIGHT_AUDIT_IDS.get(tab_key)
+            insight = bool(insight_key) and audit_key not in audits and insight_key in audits
             if audits:
                 payloads += 1
-                if audit_key in audits:
+                if audit_key in audits or insight:
                     seen += 1
+            if insight:
+                yield from _iter_pagespeed_insight_rows(tab_key, encoded_url, audits[insight_key])
+                continue
             details = (audits.get(audit_key) or {}).get("details") or {}
             yield from _iter_pagespeed_detail_rows_for_audit(tab_key, encoded_url, details)
         _check_pagespeed_audit_seen(tab_key, audit_key, payloads, seen)
@@ -2143,6 +2507,22 @@ class DerbyBackend(CrawlBackend):
             params.extend(address_values)
         cursor.execute(sql, params)
 
+        # The first payload with audits tells which Lighthouse wrote the crawl.
+        # Rows are streamed: payloads are large and there is one per page.
+        def all_audits() -> Iterator[dict[str, Any]]:
+            for _url, blob in _iter_cursor_rows(cursor):
+                audits = _decode_gzip_json_blob(blob).get("lighthouseResult", {}).get("audits", {})
+                if audits:
+                    yield audits
+
+        stream = all_audits()
+        first = next(stream, None)
+        if first is not None:
+            stream = chain((first,), stream)
+            if "cache-insight" in first:
+                yield from _iter_pagespeed_insight_opportunities(stream)
+                return
+
         specs = _pagespeed_opportunity_specs()
         totals: dict[str, dict[str, float]] = {
             label: {
@@ -2161,9 +2541,7 @@ class DerbyBackend(CrawlBackend):
         payloads = 0
         seen: dict[str, int] = {}
 
-        for _encoded_url, json_blob in _iter_cursor_rows(cursor):
-            payload = _decode_gzip_json_blob(json_blob)
-            audits = payload.get("lighthouseResult", {}).get("audits", {})
+        for audits in stream:
             if audits:
                 payloads += 1
                 for audit_key in specs.values():
@@ -2450,18 +2828,21 @@ class DerbyBackend(CrawlBackend):
         params: list[Any] = []
         where_parts: list[str] = []
         known_url_columns = getattr(self, "_known_table_columns", {}).get("APP.URLS", frozenset())
-        if tab_key == "structured_data_missing.csv" and {
-            "IS_INTERNAL",
-            "CONTENT_TYPE",
-            "RESPONSE_CODE",
-        }.issubset(known_url_columns):
-            where_parts.extend(
-                [
-                    "u.IS_INTERNAL = TRUE",
-                    "LOWER(u.CONTENT_TYPE) LIKE 'text/html%'",
-                    "u.RESPONSE_CODE BETWEEN 200 AND 299",
-                ]
-            )
+        # The tabs established against Spider exports list internal HTML pages.
+        if tab_key in {
+            "structured_data_all.csv",
+            "structured_data_contains_structured_data.csv",
+            "structured_data_jsonld_urls.csv",
+            "structured_data_microdata_urls.csv",
+            "structured_data_missing.csv",
+        } and {"IS_INTERNAL", "CONTENT_TYPE", "RESPONSE_CODE"}.issubset(known_url_columns):
+            where_parts.append(population_sql("html", "u"))
+        if tab_key == "structured_data_missing.csv":
+            settings = self.crawl_settings
+            if settings.structured_data_extracted is False:
+                return
+            if settings.ignore_non_indexable and "IS_CANONICALISED" in known_url_columns:
+                where_parts.append(indexable_sql("u", self._past_unavailable))
         if address_values:
             placeholders = ", ".join(["?"] * len(address_values))
             where_parts.append(f"u.ENCODED_URL IN ({placeholders})")
@@ -3071,7 +3452,7 @@ class DerbyBackend(CrawlBackend):
         raise RuntimeError(".dbseospider file is not a valid zip archive")
 
 
-def _load_mapping(mapping_path: Optional[str]) -> dict[str, Any]:
+def _load_mapping(mapping_path: Optional[str], past: tuple = ()) -> dict[str, Any]:
     candidates = []
     if mapping_path:
         candidates.append(Path(mapping_path))
@@ -3083,11 +3464,23 @@ def _load_mapping(mapping_path: Optional[str]) -> dict[str, Any]:
 
     for candidate in candidates:
         if candidate.exists():
-            return json.loads(candidate.read_text(encoding="utf-8"))
+            return _expand_expressions(json.loads(candidate.read_text(encoding="utf-8")), past)
 
     raise FileNotFoundError(
         "Mapping file not found. Provide mapping_path or set SCREAMINGFROG_MAPPING."
     )
+
+
+def _expand_expressions(mapping: dict[str, Any], past: tuple = ()) -> dict[str, Any]:
+    """Replace the shared-expression placeholders of mapping.json with their SQL."""
+    expanded = {name: build(past) for name, build in MAPPING_EXPRESSIONS.items()}
+    pattern = re.compile(r"\b(" + "|".join(MAPPING_EXPRESSIONS) + r")\b")
+    for entries in mapping.values():
+        for entry in entries:
+            expression = entry.get("db_expression")
+            if expression and "SF_" in expression:
+                entry["db_expression"] = pattern.sub(lambda m: expanded[m.group(1)], expression)
+    return mapping
 
 
 def _resolve_internal_mapping(mapping: dict[str, Any]) -> tuple[str, dict[str, str]]:
@@ -3744,7 +4137,7 @@ def _resolve_gui_defs(tab_name: str, gui_filter: Any) -> list[Any]:
         filt = get_filter(tab_name, str(name))
         if filt is None:
             raise ValueError(f"Unknown GUI filter {name!r} for tab {tab_name!r}")
-        if not filt.sql_where and not (filt.blob_column and filt.blob_pattern) and not filt.row_predicate:
+        if not filt.is_executable:
             raise NotImplementedError(
                 f"GUI filter {filt.name!r} for tab {tab_name!r} has no executable predicate"
             )
@@ -3771,6 +4164,22 @@ def _implicit_gui_filter_for_tab_key(tab_key: str, gui_filter: Any) -> tuple[str
     if not implicit:
         return tab_key, gui_filter
     return implicit
+
+
+def _tab_population_key(mapping: dict[str, Any], tab_name: str) -> str:
+    """The mapping key a tab name reads: "H1" and "h1" mean "h1_all.csv"."""
+    key = _normalize_tab_name(tab_name)
+    return key if key in mapping else f"{key.removesuffix('.csv')}_all.csv"
+
+
+def _tab_population_parts(
+    mapping: dict[str, Any], tab_name: str, gui_defs: Sequence[Any], table: str
+) -> list[str]:
+    """The WHERE condition of an unfiltered tab that lists one population of URLs."""
+    if gui_defs or str(table).upper() != "APP.URLS":
+        return []
+    population = TAB_POPULATIONS.get(_tab_population_key(mapping, tab_name))
+    return [f"({population_sql(population)})"] if population else []
 
 
 def _first_gui_name(gui_filter: Any) -> str:
@@ -3823,6 +4232,10 @@ def _tab_columns(mapping: dict[str, Any], tab_key: str) -> list[str]:
         for entry in (entries or [])
         if entry.get("csv_column")
     ]
+
+
+def _is_hreflang_slot_key(key: Any) -> bool:
+    return re.match(r"^(html|http|sitemap)_hreflang_\d+(_url)?$", _normalize_key(str(key))) is not None
 
 
 def _normalize_filters(filters: dict[str, Any]) -> dict[str, Any]:
@@ -4721,6 +5134,146 @@ def _sentence_text(value: Any) -> Optional[str]:
 def _pagespeed_opportunity_specs() -> dict[str, str]:
     """Label -> Lighthouse audit id, from the pinned module-level mapping."""
     return dict(PAGESPEED_OPPORTUNITY_AUDIT_IDS)
+
+
+def _pagespeed_insight_affected(audit: dict[str, Any]) -> bool:
+    """Whether the Spider reports a page under an insight audit."""
+    score = audit.get("score")
+    return score is not None and score < 1
+
+
+def _pagespeed_items(audit: dict[str, Any]) -> list[dict[str, Any]]:
+    items = (audit.get("details") or {}).get("items") or []
+    return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
+
+
+def _iter_pagespeed_insight_rows(
+    tab_key: str, encoded_url: str, audit: dict[str, Any]
+) -> Iterator[dict[str, Any]]:
+    """Detail rows of an insight audit, as the Spider's report lists them."""
+    # The DOM and layout shift insights score 1.0; "informative" marks the
+    # pages the Spider reports.
+    informative = audit.get("scoreDisplayMode") == "informative"
+    items = _pagespeed_items(audit)
+    if tab_key == "avoid_excessive_dom_size_report.csv":
+        for item in items if informative else ():
+            value = item.get("value")
+            if isinstance(value, dict):
+                value = value.get("value")
+            node = _pagespeed_item_node(item)
+            yield {
+                "URL": encoded_url,
+                "Statistic": _safe_text(item.get("statistic")),
+                "Selector": _safe_text(node.get("selector")),
+                "Snippet": _safe_text(node.get("snippet")),
+                "Value": _safe_int(value),
+            }
+    elif tab_key == "avoid_large_layout_shifts_report.csv":
+        # The first table lists the shifting elements; the "text" row is its total.
+        shifts = items[0].get("items") if informative and items else None
+        for item in shifts or ():
+            node = _pagespeed_item_node(item)
+            if node.get("type") != "node":
+                continue
+            yield {
+                "Source Page": encoded_url,
+                "Label": _safe_text(node.get("nodeLabel")),
+                "Snippet": _safe_text(node.get("snippet")),
+                "CLS Contribution": _safe_float(item.get("score")),
+            }
+    elif tab_key == "avoid_serving_legacy_javascript_to_modern_browsers_report.csv":
+        for item in items if _pagespeed_insight_affected(audit) else ():
+            yield {
+                "Source Page": encoded_url,
+                "URL": _safe_text(item.get("url")),
+                "Size (Bytes)": _safe_int(item.get("totalBytes")),
+                "Potential Savings (Bytes)": _safe_int(item.get("wastedBytes")),
+            }
+    elif tab_key == "serve_static_assets_with_an_efficient_cache_policy_report.csv":
+        for item in items if _pagespeed_insight_affected(audit) else ():
+            yield {
+                "Source Page": encoded_url,
+                "URL": _safe_text(item.get("url")),
+                "Cache TTL (ms)": _safe_int(item.get("cacheLifetimeMs")),
+                "Size (Bytes)": _safe_int(item.get("totalBytes")),
+            }
+
+
+def _iter_pagespeed_insight_opportunities(
+    pages: Iterator[dict[str, Any]],
+) -> Iterator[dict[str, Any]]:
+    """The opportunities summary of a crawl with insight audits."""
+    affected: dict[str, int] = defaultdict(int)
+    size: dict[str, float] = defaultdict(float)
+    milliseconds: dict[str, float] = defaultdict(float)
+    savings: dict[str, float] = defaultdict(float)
+    payloads = 0
+    seen: dict[str, int] = {}
+    for audits in pages:
+        payloads += 1
+        for label, (audit_id, kind) in PAGESPEED_INSIGHT_OPPORTUNITIES.items():
+            if audit_id not in audits:
+                continue
+            seen[audit_id] = seen.get(audit_id, 0) + 1
+            audit = audits[audit_id] or {}
+            details = audit.get("details") or {}
+            items = _pagespeed_items(audit)
+            wasted = sum(_safe_float(item.get("wastedBytes")) or 0.0 for item in items)
+            total = sum(_safe_float(item.get("totalBytes")) or 0.0 for item in items)
+            if kind == "savings":
+                saved_ms = _safe_float(details.get("overallSavingsMs")) or 0.0
+                if saved_ms <= 0:
+                    continue
+                milliseconds[label] += saved_ms
+                size[label] += total
+                savings[label] += wasted
+            elif kind == "preconnect":
+                if not any(
+                    item.get("title") == "Preconnect candidates"
+                    and (item.get("value") or {}).get("type") == "table"
+                    for item in items
+                ):
+                    continue
+            elif not _pagespeed_insight_affected(audit):
+                continue
+            elif kind == "cache":
+                size[label] += total
+                debug = details.get("debugData") or {}
+                savings[label] += int(_safe_float(debug.get("wastedBytes")) or 0.0)
+            elif kind == "blocking":
+                size[label] += total
+                milliseconds[label] += sum(_safe_float(i.get("wastedMs")) or 0.0 for i in items)
+            elif kind == "reflow":
+                milliseconds[label] += sum(
+                    _safe_float(entry.get("reflowTime")) or 0.0
+                    for table in items
+                    for entry in table.get("items") or ()
+                )
+            elif kind == "bytes":
+                size[label] += total
+                savings[label] += wasted
+            affected[label] += 1
+
+    _check_pagespeed_audits_seen(
+        "pagespeed_opportunities_summary.csv",
+        [audit_id for audit_id, _kind in PAGESPEED_INSIGHT_OPPORTUNITIES.values()],
+        payloads,
+        seen,
+    )
+    for label, (_audit_id, kind) in PAGESPEED_INSIGHT_OPPORTUNITIES.items():
+        count = affected[label]
+        row = {
+            "Opportunity": label,
+            "Number of URLs Affected": count,
+            "Total Size Bytes": int(size[label]),
+            "Total Savings ms": int(milliseconds[label]),
+            "Total Savings Size Bytes": int(savings[label]),
+            "Average Savings ms": int(milliseconds[label] / count) if count else 0,
+            "Average Savings Size Bytes": int(savings[label] / count) if count else 0,
+        }
+        if kind in {"unverified", "preconnect"} and count:
+            row = {key: value if key == "Opportunity" else None for key, value in row.items()}
+        yield row
 
 
 def _pagespeed_details_are_affected(details: dict[str, Any]) -> bool:

@@ -242,7 +242,9 @@ def test_get_tab_internal_all_extracts_cookie_count_from_blob_mapping() -> None:
     rows = list(backend.get_tab("internal_all"))
 
     assert rows == [{"Cookies": 3}]
-    assert cursor.executed_sql == "SELECT COOKIE_COLLECTION FROM APP.URLS"
+    assert cursor.executed_sql == (
+        "SELECT COOKIE_COLLECTION FROM APP.URLS WHERE (APP.URLS.IS_INTERNAL = TRUE)"
+    )
 
 
 def test_get_tab_language_errors_groups_repeated_page_errors() -> None:

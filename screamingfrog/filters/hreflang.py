@@ -35,6 +35,11 @@ _MULTIPLE_ENTRIES = (
     "WHERE l.LINK_TYPE IN (12, 13) AND l.HREF_LANG IS NOT NULL AND l.HREF_LANG <> '' "
     "GROUP BY s.ENCODED_URL, LOWER(l.HREF_LANG) HAVING COUNT(*) > 1)"
 )
+_HAS_ANNOTATION = (
+    "EXISTS (SELECT 1 FROM APP.LINKS l "
+    "JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID "
+    "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (12, 13))"
+)
 # Filters that list pages although a bulk report of the same name lists links.
 PAGE_FILTER_NAMES = frozenset(
     {"non-200 hreflang urls", "missing return links", "multiple entries"}
@@ -47,18 +52,16 @@ def register_hreflang_filters() -> None:
         FilterDef(
             name="Contains hreflang",
             tab="Hreflang",
-            description="Contains hreflang annotations.",
-            sql_where=(
-                "EXISTS (SELECT 1 FROM APP.LINKS l "
-                "JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID "
-                "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 13)"
-            ),
+            description="Contains hreflang annotations (HTML or HTTP header).",
+            sql_where=_HAS_ANNOTATION,
+            population="html",
         ),
         FilterDef(
             name="Non-200 hreflang URLs",
             tab="Hreflang",
             description="Pages with an hreflang target that was fetched and did not return 200.",
             sql_where=_NON_200_TARGET,
+            population="html",
         ),
         FilterDef(
             name="Unlinked hreflang URLs",
@@ -76,6 +79,7 @@ def register_hreflang_filters() -> None:
             tab="Hreflang",
             description="Pages with a 200 hreflang target that does not annotate them back.",
             sql_where=_MISSING_RETURN,
+            population="html",
         ),
         FilterDef(
             name="Inconsistent Language & Region Return Links",
@@ -114,22 +118,20 @@ def register_hreflang_filters() -> None:
             tab="Hreflang",
             description="Pages that give one language or region code more than once.",
             sql_where=_MULTIPLE_ENTRIES,
+            population="html",
         ),
         FilterDef(
             name="Missing Self Reference",
             tab="Hreflang",
             description="Missing self-referencing hreflang.",
             sql_where=(
-                "EXISTS (SELECT 1 FROM APP.LINKS l "
-                "JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID "
-                "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 13) "
-                "AND "
-                "NOT EXISTS (SELECT 1 FROM APP.LINKS l "
+                f"{_HAS_ANNOTATION} AND NOT EXISTS (SELECT 1 FROM APP.LINKS l "
                 "JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID "
                 "JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID "
                 "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL "
-                "AND l.LINK_TYPE = 13 AND d.ENCODED_URL = s.ENCODED_URL)"
+                "AND l.LINK_TYPE IN (12, 13) AND d.ENCODED_URL = s.ENCODED_URL)"
             ),
+            population="html",
         ),
         FilterDef(
             name="Not Using Canonical",
@@ -149,15 +151,12 @@ def register_hreflang_filters() -> None:
             tab="Hreflang",
             description="Missing x-default hreflang.",
             sql_where=(
-                "EXISTS (SELECT 1 FROM APP.LINKS l "
-                "JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID "
-                "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 13) "
-                "AND "
-                "NOT EXISTS (SELECT 1 FROM APP.LINKS l "
+                f"{_HAS_ANNOTATION} AND NOT EXISTS (SELECT 1 FROM APP.LINKS l "
                 "JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID "
                 "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL "
-                "AND l.LINK_TYPE = 13 AND LOWER(l.HREF_LANG) = 'x-default')"
+                "AND l.LINK_TYPE IN (12, 13) AND LOWER(l.HREF_LANG) = 'x-default')"
             ),
+            population="html",
         ),
         FilterDef(
             name="Missing",

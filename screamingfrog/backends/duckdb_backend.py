@@ -83,6 +83,11 @@ _INTERNAL_COMMON_FIELD_NAMES = {
     field_name for field_name, _ in _INTERNAL_COMMON_FIELD_CANDIDATES
 }
 _LINKS_CORE_TAB_NAMES = {"all_inlinks.csv", "all_outlinks.csv"}
+_NO_RESPONSE_TAB = "response_codes_internal_no_response.csv"
+_NO_RESPONSE_PREDICATE = (
+    '(TRY_CAST("Status Code" AS INTEGER) IS NULL OR TRY_CAST("Status Code" AS INTEGER) = 0) '
+    """AND LOWER(COALESCE("Indexability Status", '')) <> 'blocked by robots.txt'"""
+)
 
 
 class DuckDBBackend(CrawlBackend):
@@ -622,7 +627,9 @@ class DuckDBBackend(CrawlBackend):
             if _relation_exists(conn, relation):
                 _drop_relation(conn, relation)
             if not _write_relation(conn, relation, rows):
-                return None
+                if str(helper_name).strip().lower() != "title_meta_issues":
+                    return None
+                _create_empty_helper_relation(conn, relation, _TITLE_META_SCHEMA)
             _store_helper_metadata(conn, helper_name, relation, namespace=self.namespace)
         finally:
             conn.close()
@@ -843,11 +850,11 @@ class DuckDBBackend(CrawlBackend):
             normalized = f"{normalized}.csv"
         status_predicate = {
             "response_codes_internal_all.csv": None,
-            "response_codes_internal_success_(2xx).csv": '"Status Code" BETWEEN 200 AND 299',
-            "response_codes_internal_redirection_(3xx).csv": '"Status Code" BETWEEN 300 AND 399',
-            "response_codes_internal_client_error_(4xx).csv": '"Status Code" BETWEEN 400 AND 499',
-            "response_codes_internal_server_error_(5xx).csv": '"Status Code" BETWEEN 500 AND 599',
-            "response_codes_internal_no_response.csv": '("Status Code" IS NULL OR "Status Code" = 0)',
+            "response_codes_internal_success_(2xx).csv": 'TRY_CAST("Status Code" AS INTEGER) BETWEEN 200 AND 299',
+            "response_codes_internal_redirection_(3xx).csv": 'TRY_CAST("Status Code" AS INTEGER) BETWEEN 300 AND 399',
+            "response_codes_internal_client_error_(4xx).csv": 'TRY_CAST("Status Code" AS INTEGER) BETWEEN 400 AND 499',
+            "response_codes_internal_server_error_(5xx).csv": 'TRY_CAST("Status Code" AS INTEGER) BETWEEN 500 AND 599',
+            _NO_RESPONSE_TAB: _NO_RESPONSE_PREDICATE,
         }.get(normalized)
         if normalized not in {
             "response_codes_internal_all.csv",
@@ -855,10 +862,15 @@ class DuckDBBackend(CrawlBackend):
             "response_codes_internal_redirection_(3xx).csv",
             "response_codes_internal_client_error_(4xx).csv",
             "response_codes_internal_server_error_(5xx).csv",
-            "response_codes_internal_no_response.csv",
+            _NO_RESPONSE_TAB,
         }:
             return None
-        relation = self._basic_internal_relation(filters)
+        # Only "internal_common" says which URLs robots.txt blocked.
+        relation = (
+            self.ensure_helper_relation("internal_common")
+            if normalized == _NO_RESPONSE_TAB
+            else self._basic_internal_relation(filters)
+        )
         if not relation:
             return None
         columns = self._get_relation_columns(relation)
@@ -886,11 +898,11 @@ class DuckDBBackend(CrawlBackend):
             normalized = f"{normalized}.csv"
         status_predicate = {
             "response_codes_internal_all.csv": None,
-            "response_codes_internal_success_(2xx).csv": '"Status Code" BETWEEN 200 AND 299',
-            "response_codes_internal_redirection_(3xx).csv": '"Status Code" BETWEEN 300 AND 399',
-            "response_codes_internal_client_error_(4xx).csv": '"Status Code" BETWEEN 400 AND 499',
-            "response_codes_internal_server_error_(5xx).csv": '"Status Code" BETWEEN 500 AND 599',
-            "response_codes_internal_no_response.csv": '("Status Code" IS NULL OR "Status Code" = 0)',
+            "response_codes_internal_success_(2xx).csv": 'TRY_CAST("Status Code" AS INTEGER) BETWEEN 200 AND 299',
+            "response_codes_internal_redirection_(3xx).csv": 'TRY_CAST("Status Code" AS INTEGER) BETWEEN 300 AND 399',
+            "response_codes_internal_client_error_(4xx).csv": 'TRY_CAST("Status Code" AS INTEGER) BETWEEN 400 AND 499',
+            "response_codes_internal_server_error_(5xx).csv": 'TRY_CAST("Status Code" AS INTEGER) BETWEEN 500 AND 599',
+            _NO_RESPONSE_TAB: _NO_RESPONSE_PREDICATE,
         }.get(normalized)
         if normalized not in {
             "response_codes_internal_all.csv",
@@ -898,7 +910,7 @@ class DuckDBBackend(CrawlBackend):
             "response_codes_internal_redirection_(3xx).csv",
             "response_codes_internal_client_error_(4xx).csv",
             "response_codes_internal_server_error_(5xx).csv",
-            "response_codes_internal_no_response.csv",
+            _NO_RESPONSE_TAB,
         }:
             return None
         relation = self.ensure_helper_relation("internal_common")
@@ -963,6 +975,12 @@ class DuckDBBackend(CrawlBackend):
             return _iter_internal_common_rows_from_source(source_backend)
         if normalized == "links_core":
             return _iter_links_core_rows_from_source(source_backend)
+        if normalized == "title_meta_issues":
+            from screamingfrog.crawl import _follows_filter_rules
+
+            if not _follows_filter_rules(source_backend):
+                return None
+            return _iter_title_meta_rows_from_source(source_backend)
         if normalized in _CHAIN_HELPER_SCHEMAS:
             bundle = _build_chain_helper_bundle_from_source(source_backend)
             return iter(bundle.get(normalized, ()))
@@ -1169,12 +1187,14 @@ def _iter_internal_basic_rows_from_source(source_backend: Any) -> Iterator[dict[
     """
     if hasattr(source_backend, "sql"):
         try:
-            for row in source_backend.sql(sql):
+            for result in source_backend.sql(sql):
+                # Native SQLite reads report column names in upper case.
+                row = {str(key).upper(): value for key, value in result.items()}
                 yield {
-                    "Address": row.get("Address") or row.get("address") or row.get("ENCODED_URL"),
-                    "Status Code": row.get("Status Code")
-                    if "Status Code" in row
-                    else row.get("status_code", row.get("RESPONSE_CODE")),
+                    "Address": row.get("ADDRESS") or row.get("ENCODED_URL"),
+                    "Status Code": row.get("STATUS CODE")
+                    if "STATUS CODE" in row
+                    else row.get("STATUS_CODE", row.get("RESPONSE_CODE")),
                 }
             return
         except Exception:
@@ -1459,6 +1479,16 @@ def _iter_links_core_rows_from_source(source_backend: Any) -> Iterator[dict[str,
                 "origin_value": row.get("ORIGIN"),
             }
         )
+
+
+_TITLE_META_SCHEMA: tuple[tuple[str, str], ...] = (("Address", "VARCHAR"), ("Issue", "VARCHAR"))
+
+
+def _iter_title_meta_rows_from_source(source_backend: Any) -> Iterator[dict[str, Any]]:
+    """What ``title_meta_audit()`` answers on the source, for a cache without one."""
+    from screamingfrog.crawl import Crawl
+
+    yield from Crawl(source_backend).title_meta_audit()
 
 
 _CHAIN_HELPER_SCHEMAS: dict[str, tuple[tuple[str, str], ...]] = {

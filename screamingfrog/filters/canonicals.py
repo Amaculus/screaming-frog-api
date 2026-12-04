@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from screamingfrog.filters.registry import FilterDef, register_filter
-from screamingfrog.filters.pagination import _non_indexable_sql
+from screamingfrog.filters.population import indexable_sql
 
 
 def register_canonical_filters() -> None:
@@ -11,15 +11,22 @@ def register_canonical_filters() -> None:
         "JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID "
         "JOIN APP.URLS u ON u.ENCODED_URL = d.ENCODED_URL "
         "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL "
-        "AND l.LINK_TYPE = 6 AND " + _non_indexable_sql("u") + ")"
+        "AND l.LINK_TYPE IN (6, 7) "
+        # A non-indexable page that names itself is not counted.
+        "AND d.ENCODED_URL <> s.ENCODED_URL AND NOT " + indexable_sql("u") + ")"
     )
     filters = [
-        FilterDef(name="All", tab="Canonicals", description="All canonicals."),
+        FilterDef(
+            name="All",
+            tab="Canonicals",
+            description="All canonicals.",
+        ),
         FilterDef(
             name="Canonicalised",
             tab="Canonicals",
             description="URLs with canonicalised flag.",
             sql_where="IS_CANONICALISED = 1",
+            population="html_or_pdf",
         ),
         FilterDef(
             name="Missing",
@@ -28,8 +35,10 @@ def register_canonical_filters() -> None:
             sql_where=(
                 "NOT EXISTS (SELECT 1 FROM APP.LINKS l "
                 "JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID "
-                "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 6)"
+                "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (6, 7))"
             ),
+            population="html_or_pdf",
+            indexable_only=True,
         ),
         FilterDef(
             name="Multiple",
@@ -38,8 +47,9 @@ def register_canonical_filters() -> None:
             sql_where=(
                 "(SELECT COUNT(*) FROM APP.LINKS l "
                 "JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID "
-                "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 6) > 1"
+                "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (6, 7)) > 1"
             ),
+            population="html_or_pdf",
         ),
         FilterDef(
             name="Multiple Conflicting",
@@ -49,8 +59,9 @@ def register_canonical_filters() -> None:
                 "(SELECT COUNT(DISTINCT d.ENCODED_URL) FROM APP.LINKS l "
                 "JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID "
                 "JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID "
-                "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 6) > 1"
+                "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (6, 7)) > 1"
             ),
+            population="html_or_pdf",
         ),
         FilterDef(
             name="Canonical Is Relative",
@@ -64,8 +75,9 @@ def register_canonical_filters() -> None:
             sql_where=(
                 "EXISTS (SELECT 1 FROM APP.LINKS l "
                 "JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID "
-                "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 6)"
+                "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (6, 7))"
             ),
+            population="html_or_pdf",
         ),
         FilterDef(
             name="Contains Fragment URL",
@@ -74,6 +86,7 @@ def register_canonical_filters() -> None:
             sql_where="j.CANONICAL_CONTAINS_FRAGMENT_URL = 1",
             join_table="APP.HTML_VALIDATION_DATA",
             join_on="APP.URLS.ENCODED_URL = j.ENCODED_URL",
+            population="html_or_pdf",
         ),
         FilterDef(
             name="Invalid Attribute In Annotation",
@@ -100,14 +113,16 @@ def register_canonical_filters() -> None:
                 "JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID "
                 "JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID "
                 "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL "
-                "AND l.LINK_TYPE = 6 AND d.ENCODED_URL = s.ENCODED_URL)"
+                "AND l.LINK_TYPE IN (6, 7) AND d.ENCODED_URL = s.ENCODED_URL)"
             ),
+            population="html_or_pdf",
         ),
         FilterDef(
             name="Non-Indexable Canonical",
             tab="Canonicals",
-            description="Canonical target blocked by robots directives.",
+            description="Canonical points at another URL that is not indexable.",
             sql_where=non_indexable_target,
+            population="html_or_pdf",
         ),
         FilterDef(
             name="Unlinked",

@@ -172,7 +172,10 @@ def test_derby_hreflang_issue_filename_applies_implicit_filter() -> None:
 
 def test_derby_hreflang_missing_self_and_xdefault_require_hreflang() -> None:
     conn = _derby_like_connection()
-    conn.execute("CREATE TABLE APP.URLS (ENCODED_URL TEXT PRIMARY KEY)")
+    conn.execute(
+        "CREATE TABLE APP.URLS (ENCODED_URL TEXT PRIMARY KEY, IS_INTERNAL INTEGER DEFAULT 1, "
+        "RESPONSE_CODE INTEGER DEFAULT 200, CONTENT_TYPE TEXT DEFAULT 'text/html')"
+    )
     conn.execute("CREATE TABLE APP.UNIQUE_URLS (ID INTEGER PRIMARY KEY, ENCODED_URL TEXT)")
     conn.execute(
         "CREATE TABLE APP.LINKS ("
@@ -464,7 +467,8 @@ def test_derby_tab_filters_support_expression_and_header_fields() -> None:
     conn = _derby_like_connection()
     conn.execute(
         "CREATE TABLE APP.URLS ("
-        "ENCODED_URL TEXT, RESPONSE_CODE INTEGER, HTTP_RESPONSE_HEADER_COLLECTION BLOB)"
+        "ENCODED_URL TEXT, RESPONSE_CODE INTEGER, HTTP_RESPONSE_HEADER_COLLECTION BLOB, "
+        "IS_INTERNAL INTEGER DEFAULT 1, CONTENT_TYPE TEXT DEFAULT 'text/html')"
     )
     header_blob = json.dumps(
         {
@@ -516,40 +520,47 @@ def test_derby_tab_filters_support_expression_and_header_fields() -> None:
     conn.close()
 
 
+def _joined_filter_backend(columns: str) -> tuple[sqlite3.Connection, DerbyBackend]:
+    conn = _derby_like_connection()
+    conn.execute(
+        "CREATE TABLE APP.URLS (ENCODED_URL TEXT PRIMARY KEY, TITLE_1 TEXT, "
+        "IS_INTERNAL INTEGER DEFAULT 1, RESPONSE_CODE INTEGER DEFAULT 200)"
+    )
+    conn.execute(
+        "CREATE TABLE APP.HTML_VALIDATION_DATA (ENCODED_URL TEXT, META_ROBOTS_OUTSIDE_HEAD BOOLEAN)"
+    )
+    conn.execute(
+        "INSERT INTO APP.URLS (ENCODED_URL, TITLE_1) VALUES ('https://example.com/a/', 'A'), "
+        "('https://example.com/b/', 'B')"
+    )
+    conn.execute(
+        "INSERT INTO APP.HTML_VALIDATION_DATA VALUES ('https://example.com/a/', 1), "
+        "('https://example.com/b/', 0)"
+    )
+    mapping = {
+        "directives_all.csv": [
+            {"csv_column": name, "db_column": column, "db_table": "APP.URLS"}
+            for name, column in (("Address", "ENCODED_URL"), ("Title 1", "TITLE_1"))
+            if name in columns
+        ]
+    }
+    return conn, _backend_for_mapping(conn, mapping)
+
+
 def test_derby_gui_filter_join_qualifies_ambiguous_select_columns() -> None:
     """A GUI filter joining a table that also has ENCODED_URL must not be ambiguous.
 
     Regression: the SELECT list was built with bare column names before the
     join was appended, so `SELECT ENCODED_URL ... FROM APP.URLS INNER JOIN
-    APP.DUPLICATES_TITLE j ON ...` made Derby raise
+    <table with ENCODED_URL> j ON ...` made Derby raise
     "Column name 'ENCODED_URL' is in more than one table in the FROM list."
     sqlite raises the same class of error ("ambiguous column name").
     """
-    conn = _derby_like_connection()
-    conn.execute("CREATE TABLE APP.URLS (ENCODED_URL TEXT PRIMARY KEY, TITLE_1 TEXT)")
-    conn.execute("CREATE TABLE APP.DUPLICATES_TITLE (ENCODED_URL TEXT, DUPLICATE_KEY TEXT)")
-    conn.execute(
-        "INSERT INTO APP.URLS VALUES ('https://example.com/a/', 'Same title'), "
-        "('https://example.com/b/', 'Same title'), ('https://example.com/c/', 'Unique')"
-    )
-    conn.execute(
-        "INSERT INTO APP.DUPLICATES_TITLE VALUES ('https://example.com/a/', 'k1'), "
-        "('https://example.com/b/', 'k1')"
-    )
-    mapping = {
-        "page_titles_all.csv": [
-            {"csv_column": "Address", "db_column": "ENCODED_URL", "db_table": "APP.URLS"},
-            {"csv_column": "Title 1", "db_column": "TITLE_1", "db_table": "APP.URLS"},
-        ]
-    }
-    backend = _backend_for_mapping(conn, mapping)
+    conn, backend = _joined_filter_backend("Address, Title 1")
 
-    rows = list(backend.get_tab("Page Titles", filters={"__gui__": "Duplicate"}))
+    rows = list(backend.get_tab("Directives", filters={"__gui__": "Outside <head>"}))
 
-    assert [row["Address"] for row in rows] == [
-        "https://example.com/a/",
-        "https://example.com/b/",
-    ]
+    assert rows == [{"Address": "https://example.com/a/", "Title 1": "A"}]
     conn.close()
 
 
@@ -559,28 +570,10 @@ def test_derby_gui_filter_join_count_matches_rows() -> None:
     tab_count emits SELECT COUNT(*), which was never ambiguous, so .count()
     succeeded while .collect() raised on the very same filter.
     """
-    conn = _derby_like_connection()
-    conn.execute("CREATE TABLE APP.URLS (ENCODED_URL TEXT PRIMARY KEY, TITLE_1 TEXT)")
-    conn.execute(
-        "CREATE TABLE APP.HTML_VALIDATION_DATA (ENCODED_URL TEXT, TITLE_OUTSIDE_HEAD BOOLEAN)"
-    )
-    conn.execute(
-        "INSERT INTO APP.URLS VALUES ('https://example.com/a/', 'A'), "
-        "('https://example.com/b/', 'B')"
-    )
-    conn.execute(
-        "INSERT INTO APP.HTML_VALIDATION_DATA VALUES ('https://example.com/a/', 1), "
-        "('https://example.com/b/', 0)"
-    )
-    mapping = {
-        "page_titles_all.csv": [
-            {"csv_column": "Address", "db_column": "ENCODED_URL", "db_table": "APP.URLS"},
-        ]
-    }
-    backend = _backend_for_mapping(conn, mapping)
+    conn, backend = _joined_filter_backend("Address")
 
-    rows = list(backend.get_tab("Page Titles", filters={"__gui__": "Outside <head>"}))
-    count = backend.tab_count("Page Titles", filters={"__gui__": "Outside <head>"})
+    rows = list(backend.get_tab("Directives", filters={"__gui__": "Outside <head>"}))
+    count = backend.tab_count("Directives", filters={"__gui__": "Outside <head>"})
 
     assert [row["Address"] for row in rows] == ["https://example.com/a/"]
     assert count == len(rows)
