@@ -51,9 +51,9 @@ class Site:
             )
         return self.ids[address]
 
-    def link(self, source: str, target: str, link_type: int, **values) -> None:
-        row = dict(src_id=self._id(source if "://" in source else BASE + source),
-                   dst_id=self._id(target if "://" in target else BASE + target),
+    def link(self, from_url: str, to_url: str, link_type: int, /, **values) -> None:
+        row = dict(src_id=self._id(from_url if "://" in from_url else BASE + from_url),
+                   dst_id=self._id(to_url if "://" in to_url else BASE + to_url),
                    link_type=link_type, scope=1, origin=0, nofollow=0)
         row.update(values)
         self.conn.execute(
@@ -300,3 +300,63 @@ def test_cached_response_code_counts_agree_with_their_rows(population_site, tmp_
     with load(population_site, {}, tmp_path) as crawl:
         tab = crawl.tab("response_codes_internal_client_error_(4xx)")
         assert tab.count() == len(list(tab)) == 1
+
+
+@pytest.fixture
+def link_site(native_project):
+    site = Site(native_project)
+    site.url("/page", title_1="Page")
+    site.url("/noindex", meta_name_1="robots", meta_content_1="noindex")
+    site.url("/gone", response_code=404)
+    site.url("/picture.png", content_type="image/png")
+    site.url("http://localhost:8000/dev", is_internal=0)
+    site.url(EXTERNAL + "/page")
+    hyperlink = dict(path_type=2, target="", link_text="text", alt_text="")
+    site.link("/page", "/noindex", 1, **hyperlink)
+    site.link("/page", "/gone", 1, **{**hyperlink, "path_type": 4, "nofollow": 1})
+    site.link("/page", "/page", 1, **{**hyperlink, "nofollow": 1, "link_text": ""})
+    site.link("/noindex", "/page", 1, **{**hyperlink, "path_type": 3, "link_text": ""})
+    site.link("/page", EXTERNAL + "/page", 1, **{**hyperlink, "scope": 2, "target": "_blank"})
+    site.link("/page", EXTERNAL + "/never-crawled", 1, **{**hyperlink, "scope": 2})
+    site.link("/page", "http://localhost:8000/dev", 1, **{**hyperlink, "scope": 2})
+    site.link("/page", "/picture.png", 4, path_type=5, link_text="", target="")
+    return site.save()
+
+
+def edges(rows) -> set[tuple[str, str]]:
+    return {(r["Source"].replace(BASE, ""), r["Destination"].replace(BASE, "")) for r in rows}
+
+
+@pytest.mark.parametrize("options", LOADS)
+@pytest.mark.parametrize("report, expected", [
+    ("noindex_inlinks", {("/page", "/noindex")}),
+    ("client_error_(4xx)_inlinks", {("/page", "/gone")}),
+    ("internal_client_error_(4xx)_inlinks", {("/page", "/gone")}),
+    ("external_client_error_(4xx)_inlinks", set()),
+    ("absolute_outlinks", {("/page", "/noindex"), ("/page", "/page"),
+                           ("/page", EXTERNAL + "/page"),
+                           ("/page", EXTERNAL + "/never-crawled"),
+                           ("/page", "http://localhost:8000/dev")}),
+    ("rootrelative_outlinks", {("/page", "/gone")}),
+    ("pathrelative_outlinks", {("/noindex", "/page")}),
+    ("protocolrelative_outlinks", {("/page", "/picture.png")}),
+    ("external_links", {("/page", EXTERNAL + "/page"),
+                        ("/page", EXTERNAL + "/never-crawled"),
+                        ("/page", "http://localhost:8000/dev")}),
+    ("outlinks_to_localhost", {("/page", "http://localhost:8000/dev")}),
+    ("unsafe_crossorigin_links", {("/page", EXTERNAL + "/page")}),
+    ("internal_nofollow_outlinks", {("/page", "/gone")}),
+    ("internal_outlinks_with_no_anchor_text", {("/noindex", "/page")}),
+    ("all_image_inlinks", {("/page", "/picture.png")}),
+    ("images_missing_alt_attribute_inlinks", set()),
+])
+def test_link_reports_hold_their_own_links(link_site, tmp_path, options, report, expected):
+    with load(link_site, options, tmp_path) as crawl:
+        assert edges(crawl.tab(report)) == expected
+        assert crawl.tab_count(report) == len(expected)
+
+
+def test_all_inlinks_and_all_outlinks_keep_every_link(link_site, tmp_path):
+    with load(link_site, {}, tmp_path) as crawl:
+        assert len(list(crawl.tab("all_inlinks"))) == 8
+        assert len(list(crawl.tab("all_outlinks"))) == 8

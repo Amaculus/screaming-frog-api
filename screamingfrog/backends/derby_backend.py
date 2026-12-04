@@ -32,6 +32,7 @@ from screamingfrog.db.derby import (
 from screamingfrog.filters.hreflang import PAGE_FILTER_NAMES
 from screamingfrog.filters.names import make_tab_filename, normalize_name
 from screamingfrog.db.crawl_config import CrawlSettings, read_crawl_settings
+from screamingfrog.filters.link_reports import LINK_REPORTS
 from screamingfrog.filters.population import (
     MAPPING_EXPRESSIONS,
     TAB_POPULATIONS,
@@ -1294,6 +1295,15 @@ class DerbyBackend(CrawlBackend):
 
         where_parts.extend(self._gui_where_parts(gui_defs))
         where_parts.extend(_tab_population_parts(self._mapping, tab_name, gui_defs, table))
+        link_parts, link_targets = self._link_report(tab_name, gui_defs, table)
+        where_parts.extend(link_parts)
+        if link_targets is not None:
+            if not link_targets:
+                return
+            # after the mapped columns, so no output index moves
+            select_cols = f"{select_cols}, {table}.DST_ID"
+            sql = f"SELECT {select_cols} FROM {table}{join_sql}"
+
         if where_parts:
             sql = f"{sql} WHERE {' AND '.join(where_parts)}"
         bounded_limit: int | None = None
@@ -1304,7 +1314,7 @@ class DerbyBackend(CrawlBackend):
                 bounded_limit = 0
             if bounded_limit == 0:
                 return
-            if not post_filters and not blob_checks:
+            if not post_filters and not blob_checks and link_targets is None:
                 sql = f"{sql} FETCH FIRST {bounded_limit} ROWS ONLY"
 
         supplementary_specs = {
@@ -1353,6 +1363,8 @@ class DerbyBackend(CrawlBackend):
         cursor.execute(sql, params)
         yielded = 0
         for row in _iter_cursor_rows(cursor):
+            if link_targets is not None and row[-1] not in link_targets:
+                continue
             if blob_checks and not _row_matches_blob_patterns(row, blob_checks, blob_indexes):
                 continue
             parsed_headers: dict[str, dict[str, list[str]]] = {}
@@ -1575,6 +1587,49 @@ class DerbyBackend(CrawlBackend):
                 parts.append("(1 = 0)")
         return parts
 
+    def _link_report(
+        self, tab_name: str, gui_defs: Sequence[Any], table: str
+    ) -> tuple[list[str], Optional[set]]:
+        """The links of a bulk link report with an established population.
+
+        Returns WHERE conditions on the link and, for a report defined by its
+        targets, the ids a link must point at. The ids are looked up first: a
+        nested subquery is evaluated per link row by Derby.
+        """
+        if gui_defs or str(table).upper() != "APP.LINKS":
+            return [], None
+        report = LINK_REPORTS.get(_normalize_tab_name(tab_name))
+        if report is None:
+            return [], None
+        parts = [f"({report.where})"] if report.where else []
+        conditions: list[str] = []
+        join = ""
+        if report.target_where:
+            conditions.append(report.target_where)
+        if report.target_filter:
+            filt = get_filter(*report.target_filter)
+            if filt.join_table:
+                join = f" {filt.join_type} JOIN {filt.join_table} j ON {filt.join_on}"
+            conditions.extend(self._gui_where_parts([filt]))
+        if not conditions and not report.target_url_where:
+            return parts, None
+        cursor = self._conn.cursor()
+        if report.target_url_where:
+            cursor.execute(
+                f"SELECT ID FROM APP.UNIQUE_URLS WHERE {report.target_url_where}"
+            )
+            return parts, {row[0] for row in _iter_cursor_rows(cursor)}
+        cursor.execute(
+            f"SELECT APP.URLS.ENCODED_URL FROM APP.URLS{join} "
+            f"WHERE {' AND '.join(f'({condition})' for condition in conditions)}"
+        )
+        urls = {row[0] for row in _iter_cursor_rows(cursor)}
+        if not urls:
+            return parts, set()
+        cursor = self._conn.cursor()
+        cursor.execute("SELECT ID, ENCODED_URL FROM APP.UNIQUE_URLS")
+        return parts, {row[0] for row in _iter_cursor_rows(cursor) if row[1] in urls}
+
     @property
     def crawl_settings(self) -> CrawlSettings:
         """The settings of the crawl that change what its filters list."""
@@ -1697,6 +1752,8 @@ class DerbyBackend(CrawlBackend):
             where_parts.append(where)
         where_parts.extend(self._gui_where_parts(gui_defs))
         where_parts.extend(_tab_population_parts(self._mapping, tab_name, gui_defs, table))
+        link_parts, link_targets = self._link_report(tab_name, gui_defs, table)
+        where_parts.extend(link_parts)
 
         blob_checks = _resolve_blob_checks(gui_defs)
         if post_filters or blob_checks or any(filt.row_predicate for filt in gui_defs):
@@ -1705,11 +1762,14 @@ class DerbyBackend(CrawlBackend):
                 fallback_filters["__gui__"] = gui_filter
             return sum(1 for _ in self.get_tab(tab_name, filters=fallback_filters))
 
-        sql = f"SELECT COUNT(*) FROM {table}{join_sql}"
+        counted = "COUNT(*)" if link_targets is None else f"{table}.DST_ID"
+        sql = f"SELECT {counted} FROM {table}{join_sql}"
         if where_parts:
             sql = f"{sql} WHERE {' AND '.join(where_parts)}"
         cursor = self._conn.cursor()
         cursor.execute(sql, params)
+        if link_targets is not None:
+            return sum(1 for row in _iter_cursor_rows(cursor) if row[0] in link_targets)
         row = cursor.fetchone()
         return int(row[0]) if row and row[0] is not None else 0
 
