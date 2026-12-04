@@ -15,6 +15,7 @@ import zipfile
 import zlib
 from collections import defaultdict
 from contextvars import ContextVar
+from itertools import chain
 from pathlib import Path
 from typing import Any, Iterator, Optional, Sequence
 from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
@@ -230,7 +231,7 @@ _ACCESSIBILITY_TAB_KEYS = {
 # When upgrading the pinned Spider version: re-verify EVERY id below against a
 # fresh crawl's APP.PAGE_SPEED_API payloads before changing the pin.
 # ---------------------------------------------------------------------------
-PAGESPEED_PINNED_SPIDER_VERSION = "22.2"
+PAGESPEED_PINNED_SPIDER_VERSION = "22.2 (insight audits: 25.2)"
 PAGESPEED_AUDIT_IDS: dict[str, str] = {
     "avoid_excessive_dom_size_report.csv": "dom-size",
     "avoid_large_layout_shifts_report.csv": "layout-shifts",
@@ -270,6 +271,35 @@ PAGESPEED_OPPORTUNITY_AUDIT_IDS: dict[str, str] = {
     "Avoid Serving Legacy JavaScript to Modern Browsers": "legacy-javascript",
     "Preconnect to Required Origins": "uses-rel-preconnect",
     "Avoid Multiple Page Redirects": "redirects",
+}
+
+
+# Lighthouse 13 (SF 23 and later) replaced these audits with "insight" audits.
+# A report reads the insight audit when a payload has no audit of the old id.
+# Reports without an entry lost their audit and still raise.
+PAGESPEED_INSIGHT_AUDIT_IDS: dict[str, str] = {
+    "avoid_excessive_dom_size_report.csv": "dom-size-insight",
+    "avoid_large_layout_shifts_report.csv": "cls-culprits-insight",
+    "avoid_serving_legacy_javascript_to_modern_browsers_report.csv": "legacy-javascript-insight",
+    "serve_static_assets_with_an_efficient_cache_policy_report.csv": "cache-insight",
+}
+# The opportunities summary of an insight crawl, with the Spider's labels:
+# label -> (audit id, how affected pages and savings are read).
+PAGESPEED_INSIGHT_OPPORTUNITIES: dict[str, tuple[str, str]] = {
+    "Use Efficient Cache Lifetimes": ("cache-insight", "cache"),
+    "Render Blocking Requests": ("render-blocking-insight", "blocking"),
+    "Forced Reflow": ("forced-reflow-insight", "reflow"),
+    "Reduce Unused JavaScript": ("unused-javascript", "savings"),
+    "Improve Image Delivery": ("image-delivery-insight", "bytes"),
+    "Reduce Unused CSS": ("unused-css-rules", "savings"),
+    "Legacy JavaScript": ("legacy-javascript-insight", "bytes"),
+    "Minify CSS": ("unminified-css", "savings"),
+    "Minify JavaScript": ("unminified-javascript", "savings"),
+    # No export has shown these with a value: zero when no page is affected,
+    # otherwise unknown.
+    "Font Display": ("font-display-insight", "unverified"),
+    "Preconnect Candidates": ("network-dependency-tree-insight", "preconnect"),
+    "Duplicated JavaScript": ("duplicated-javascript-insight", "unverified"),
 }
 
 
@@ -1264,7 +1294,6 @@ class DerbyBackend(CrawlBackend):
 
         where_parts.extend(self._gui_where_parts(gui_defs))
         where_parts.extend(_tab_population_parts(self._mapping, tab_name, gui_defs, table))
-
         if where_parts:
             sql = f"{sql} WHERE {' AND '.join(where_parts)}"
         bounded_limit: int | None = None
@@ -2299,10 +2328,15 @@ class DerbyBackend(CrawlBackend):
         for encoded_url, json_blob in _iter_cursor_rows(cursor):
             payload = _decode_gzip_json_blob(json_blob)
             audits = payload.get("lighthouseResult", {}).get("audits", {})
+            insight_key = PAGESPEED_INSIGHT_AUDIT_IDS.get(tab_key)
+            insight = bool(insight_key) and audit_key not in audits and insight_key in audits
             if audits:
                 payloads += 1
-                if audit_key in audits:
+                if audit_key in audits or insight:
                     seen += 1
+            if insight:
+                yield from _iter_pagespeed_insight_rows(tab_key, encoded_url, audits[insight_key])
+                continue
             details = (audits.get(audit_key) or {}).get("details") or {}
             yield from _iter_pagespeed_detail_rows_for_audit(tab_key, encoded_url, details)
         _check_pagespeed_audit_seen(tab_key, audit_key, payloads, seen)
@@ -2384,6 +2418,22 @@ class DerbyBackend(CrawlBackend):
             params.extend(address_values)
         cursor.execute(sql, params)
 
+        # The first payload with audits tells which Lighthouse wrote the crawl.
+        # Rows are streamed: payloads are large and there is one per page.
+        def all_audits() -> Iterator[dict[str, Any]]:
+            for _url, blob in _iter_cursor_rows(cursor):
+                audits = _decode_gzip_json_blob(blob).get("lighthouseResult", {}).get("audits", {})
+                if audits:
+                    yield audits
+
+        stream = all_audits()
+        first = next(stream, None)
+        if first is not None:
+            stream = chain((first,), stream)
+            if "cache-insight" in first:
+                yield from _iter_pagespeed_insight_opportunities(stream)
+                return
+
         specs = _pagespeed_opportunity_specs()
         totals: dict[str, dict[str, float]] = {
             label: {
@@ -2402,9 +2452,7 @@ class DerbyBackend(CrawlBackend):
         payloads = 0
         seen: dict[str, int] = {}
 
-        for _encoded_url, json_blob in _iter_cursor_rows(cursor):
-            payload = _decode_gzip_json_blob(json_blob)
-            audits = payload.get("lighthouseResult", {}).get("audits", {})
+        for audits in stream:
             if audits:
                 payloads += 1
                 for audit_key in specs.values():
@@ -4997,6 +5045,146 @@ def _sentence_text(value: Any) -> Optional[str]:
 def _pagespeed_opportunity_specs() -> dict[str, str]:
     """Label -> Lighthouse audit id, from the pinned module-level mapping."""
     return dict(PAGESPEED_OPPORTUNITY_AUDIT_IDS)
+
+
+def _pagespeed_insight_affected(audit: dict[str, Any]) -> bool:
+    """Whether the Spider reports a page under an insight audit."""
+    score = audit.get("score")
+    return score is not None and score < 1
+
+
+def _pagespeed_items(audit: dict[str, Any]) -> list[dict[str, Any]]:
+    items = (audit.get("details") or {}).get("items") or []
+    return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
+
+
+def _iter_pagespeed_insight_rows(
+    tab_key: str, encoded_url: str, audit: dict[str, Any]
+) -> Iterator[dict[str, Any]]:
+    """Detail rows of an insight audit, as the Spider's report lists them."""
+    # The DOM and layout shift insights score 1.0; "informative" marks the
+    # pages the Spider reports.
+    informative = audit.get("scoreDisplayMode") == "informative"
+    items = _pagespeed_items(audit)
+    if tab_key == "avoid_excessive_dom_size_report.csv":
+        for item in items if informative else ():
+            value = item.get("value")
+            if isinstance(value, dict):
+                value = value.get("value")
+            node = _pagespeed_item_node(item)
+            yield {
+                "URL": encoded_url,
+                "Statistic": _safe_text(item.get("statistic")),
+                "Selector": _safe_text(node.get("selector")),
+                "Snippet": _safe_text(node.get("snippet")),
+                "Value": _safe_int(value),
+            }
+    elif tab_key == "avoid_large_layout_shifts_report.csv":
+        # The first table lists the shifting elements; the "text" row is its total.
+        shifts = items[0].get("items") if informative and items else None
+        for item in shifts or ():
+            node = _pagespeed_item_node(item)
+            if node.get("type") != "node":
+                continue
+            yield {
+                "Source Page": encoded_url,
+                "Label": _safe_text(node.get("nodeLabel")),
+                "Snippet": _safe_text(node.get("snippet")),
+                "CLS Contribution": _safe_float(item.get("score")),
+            }
+    elif tab_key == "avoid_serving_legacy_javascript_to_modern_browsers_report.csv":
+        for item in items if _pagespeed_insight_affected(audit) else ():
+            yield {
+                "Source Page": encoded_url,
+                "URL": _safe_text(item.get("url")),
+                "Size (Bytes)": _safe_int(item.get("totalBytes")),
+                "Potential Savings (Bytes)": _safe_int(item.get("wastedBytes")),
+            }
+    elif tab_key == "serve_static_assets_with_an_efficient_cache_policy_report.csv":
+        for item in items if _pagespeed_insight_affected(audit) else ():
+            yield {
+                "Source Page": encoded_url,
+                "URL": _safe_text(item.get("url")),
+                "Cache TTL (ms)": _safe_int(item.get("cacheLifetimeMs")),
+                "Size (Bytes)": _safe_int(item.get("totalBytes")),
+            }
+
+
+def _iter_pagespeed_insight_opportunities(
+    pages: Iterator[dict[str, Any]],
+) -> Iterator[dict[str, Any]]:
+    """The opportunities summary of a crawl with insight audits."""
+    affected: dict[str, int] = defaultdict(int)
+    size: dict[str, float] = defaultdict(float)
+    milliseconds: dict[str, float] = defaultdict(float)
+    savings: dict[str, float] = defaultdict(float)
+    payloads = 0
+    seen: dict[str, int] = {}
+    for audits in pages:
+        payloads += 1
+        for label, (audit_id, kind) in PAGESPEED_INSIGHT_OPPORTUNITIES.items():
+            if audit_id not in audits:
+                continue
+            seen[audit_id] = seen.get(audit_id, 0) + 1
+            audit = audits[audit_id] or {}
+            details = audit.get("details") or {}
+            items = _pagespeed_items(audit)
+            wasted = sum(_safe_float(item.get("wastedBytes")) or 0.0 for item in items)
+            total = sum(_safe_float(item.get("totalBytes")) or 0.0 for item in items)
+            if kind == "savings":
+                saved_ms = _safe_float(details.get("overallSavingsMs")) or 0.0
+                if saved_ms <= 0:
+                    continue
+                milliseconds[label] += saved_ms
+                size[label] += total
+                savings[label] += wasted
+            elif kind == "preconnect":
+                if not any(
+                    item.get("title") == "Preconnect candidates"
+                    and (item.get("value") or {}).get("type") == "table"
+                    for item in items
+                ):
+                    continue
+            elif not _pagespeed_insight_affected(audit):
+                continue
+            elif kind == "cache":
+                size[label] += total
+                debug = details.get("debugData") or {}
+                savings[label] += int(_safe_float(debug.get("wastedBytes")) or 0.0)
+            elif kind == "blocking":
+                size[label] += total
+                milliseconds[label] += sum(_safe_float(i.get("wastedMs")) or 0.0 for i in items)
+            elif kind == "reflow":
+                milliseconds[label] += sum(
+                    _safe_float(entry.get("reflowTime")) or 0.0
+                    for table in items
+                    for entry in table.get("items") or ()
+                )
+            elif kind == "bytes":
+                size[label] += total
+                savings[label] += wasted
+            affected[label] += 1
+
+    _check_pagespeed_audits_seen(
+        "pagespeed_opportunities_summary.csv",
+        [audit_id for audit_id, _kind in PAGESPEED_INSIGHT_OPPORTUNITIES.values()],
+        payloads,
+        seen,
+    )
+    for label, (_audit_id, kind) in PAGESPEED_INSIGHT_OPPORTUNITIES.items():
+        count = affected[label]
+        row = {
+            "Opportunity": label,
+            "Number of URLs Affected": count,
+            "Total Size Bytes": int(size[label]),
+            "Total Savings ms": int(milliseconds[label]),
+            "Total Savings Size Bytes": int(savings[label]),
+            "Average Savings ms": int(milliseconds[label] / count) if count else 0,
+            "Average Savings Size Bytes": int(savings[label] / count) if count else 0,
+        }
+        if kind in {"unverified", "preconnect"} and count:
+            row = {key: value if key == "Opportunity" else None for key, value in row.items()}
+        yield row
 
 
 def _pagespeed_details_are_affected(details: dict[str, Any]) -> bool:
