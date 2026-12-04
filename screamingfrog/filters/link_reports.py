@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
+from screamingfrog.filters.population import population_sql
+
 _LINKS = "APP.LINKS"
 
 
@@ -140,7 +142,7 @@ LINK_REPORTS: dict[str, LinkReport] = {
     ),
     "images_with_alt_text_over_x_characters.csv": LinkReport(
         where=f"{_IMAGE_LINK} AND LENGTH({_LINKS}.ALT_TEXT) > 100",
-        target_where=_ANY_TARGET,
+        target_where=population_sql("image_target"),
     ),
     "all_anchor_text.csv": LinkReport(
         where=f"{_LINKS}.LINK_TYPE = 1", target_where=_ANY_TARGET
@@ -157,7 +159,8 @@ LINK_REPORTS: dict[str, LinkReport] = {
     "protocolrelative_outlinks.csv": LinkReport(where=f"{_LINKS}.PATH_TYPE = 5"),
     "external_links.csv": _hyperlink(f"{_LINKS}.SCOPE = 2"),
     "outlinks_to_localhost.csv": LinkReport(
-        where=f"{_LINKS}.LINK_TYPE = 1", target_url_where=_LOCALHOST
+        where=f"{_LINKS}.LINK_TYPE = 1 AND {_LINKS}.SRC_ID <> {_LINKS}.DST_ID",
+        target_url_where=_LOCALHOST,
     ),
     "unsafe_crossorigin_links.csv": _hyperlink(
         f"{_LINKS}.SCOPE = 2 AND LOWER({_LINKS}.TARGET) = '_blank' "

@@ -41,7 +41,9 @@ def read_crawl_settings(source: Path | str) -> CrawlSettings:
             return CrawlSettings()
         name, data = found
         return _from_json(data) if name == _JSON_NAME else _from_java(data)
-    except (OSError, ValueError, zipfile.BadZipFile, IndexError, KeyError):
+    # The settings are optional and the stored bytes are not ours: a damaged
+    # archive or document must not make the crawl unreadable.
+    except Exception:
         logger.warning("Crawl configuration unreadable; using SEO Spider defaults", exc_info=True)
         return CrawlSettings()
 
@@ -68,15 +70,20 @@ def _find_config(source: Path) -> Optional[tuple[str, bytes]]:
 
 
 def _from_json(data: bytes) -> CrawlSettings:
-    config = json.loads(data.decode("utf-8"))
-    crawl = config.get("crawlConfig") or {}
-    structured = config.get("spiderStructuredDataConfig") or {}
+    config = _section(json.loads(data.decode("utf-8")))
+    crawl = _section(config.get("crawlConfig"))
+    structured = _section(config.get("spiderStructuredDataConfig"))
     formats = [structured.get(key) for key in ("extractJsonLd", "extractMicrodata", "extractRdfa")]
+    formats = [value if isinstance(value, bool) else None for value in formats]
     return CrawlSettings(
         ignore_non_indexable=crawl.get("ignoreNonIndexableUrlsForIssues") is not False,
         ignore_paginated_duplicates=crawl.get("ignorePaginatedUrlsForDuplicateFilters") is not False,
         structured_data_extracted=None if None in formats else any(formats),
     )
+
+
+def _section(value: object) -> dict:
+    return value if isinstance(value, dict) else {}
 
 
 def _from_java(data: bytes) -> CrawlSettings:

@@ -41,6 +41,7 @@ from screamingfrog.filters.population import (
     population_sql,
 )
 from screamingfrog.filters.registry import get_filter
+from screamingfrog.filters.unavailable import find_past_unavailable
 from screamingfrog.models import InternalPage, Link
 
 logger = logging.getLogger(__name__)
@@ -179,6 +180,7 @@ _IMPLICIT_GUI_FILTER_BY_TAB_KEY = {
     "response_codes_internal_blocked_resource.csv": ("Response Codes", "Internal Blocked Resource"),
     "response_codes_internal_blocked_by_robots_txt.csv": ("Response Codes", "Internal Blocked by Robots.txt"),
     "response_codes_internal_client_error_(4xx).csv": ("Response Codes", "Internal Client Error (4xx)"),
+    "response_codes_internal_no_response.csv": ("Response Codes", "Internal No Response"),
     "response_codes_internal_redirection_(3xx).csv": ("Response Codes", "Internal Redirection (3xx)"),
     "response_codes_internal_redirection_(meta_refresh).csv": ("Response Codes", "Internal Redirection (Meta Refresh)"),
     "response_codes_internal_server_error_(5xx).csv": ("Response Codes", "Internal Server Error (5xx)"),
@@ -461,6 +463,10 @@ class DerbyBackend(CrawlBackend):
         self._table, self._column_map = _resolve_internal_mapping(self._mapping)
         self._conn = self._open_connection(derby_jar)
         try:
+            self._past_unavailable = self._find_past_unavailable()
+            if self._past_unavailable:
+                # Write this crawl's values into the Indexability expressions.
+                self._mapping = _load_mapping(mapping_path, self._past_unavailable)
             self._internal_columns = _fetch_column_names(self._conn, self._table)
             self._internal_is_internal_col = _resolve_column_name(
                 self._internal_columns, "IS_INTERNAL"
@@ -1576,6 +1582,14 @@ class DerbyBackend(CrawlBackend):
         self._hreflang_annotation_cache = (annotations, width)
         return self._hreflang_annotation_cache
 
+    def _find_past_unavailable(self) -> tuple:
+        try:
+            columns = _fetch_column_names(self._conn, "APP.URLS")
+            return find_past_unavailable(self._conn, columns)
+        except Exception:
+            logger.warning("unavailable_after dates unreadable", exc_info=True)
+            return ()
+
     def _gui_where_parts(self, gui_defs: Sequence[Any]) -> list[str]:
         """The WHERE conditions of GUI filters: the URLs that take part, then the predicate."""
         parts: list[str] = []
@@ -1587,7 +1601,7 @@ class DerbyBackend(CrawlBackend):
             def eligible(alias: str) -> str:
                 conditions = [population_sql(filt.population, alias)] if filt.population else []
                 if indexable_only:
-                    conditions.append(indexable_sql(alias))
+                    conditions.append(indexable_sql(alias, self._past_unavailable))
                 if unpaginated:
                     conditions.append(f"NOT {paginated_sql(alias)}")
                 return " AND ".join(conditions) or "1 = 1"
@@ -2828,7 +2842,7 @@ class DerbyBackend(CrawlBackend):
             if settings.structured_data_extracted is False:
                 return
             if settings.ignore_non_indexable and "IS_CANONICALISED" in known_url_columns:
-                where_parts.append(indexable_sql("u"))
+                where_parts.append(indexable_sql("u", self._past_unavailable))
         if address_values:
             placeholders = ", ".join(["?"] * len(address_values))
             where_parts.append(f"u.ENCODED_URL IN ({placeholders})")
@@ -3438,7 +3452,7 @@ class DerbyBackend(CrawlBackend):
         raise RuntimeError(".dbseospider file is not a valid zip archive")
 
 
-def _load_mapping(mapping_path: Optional[str]) -> dict[str, Any]:
+def _load_mapping(mapping_path: Optional[str], past: tuple = ()) -> dict[str, Any]:
     candidates = []
     if mapping_path:
         candidates.append(Path(mapping_path))
@@ -3450,16 +3464,16 @@ def _load_mapping(mapping_path: Optional[str]) -> dict[str, Any]:
 
     for candidate in candidates:
         if candidate.exists():
-            return _expand_expressions(json.loads(candidate.read_text(encoding="utf-8")))
+            return _expand_expressions(json.loads(candidate.read_text(encoding="utf-8")), past)
 
     raise FileNotFoundError(
         "Mapping file not found. Provide mapping_path or set SCREAMINGFROG_MAPPING."
     )
 
 
-def _expand_expressions(mapping: dict[str, Any]) -> dict[str, Any]:
+def _expand_expressions(mapping: dict[str, Any], past: tuple = ()) -> dict[str, Any]:
     """Replace the shared-expression placeholders of mapping.json with their SQL."""
-    expanded = {name: build() for name, build in MAPPING_EXPRESSIONS.items()}
+    expanded = {name: build(past) for name, build in MAPPING_EXPRESSIONS.items()}
     pattern = re.compile(r"\b(" + "|".join(MAPPING_EXPRESSIONS) + r")\b")
     for entries in mapping.values():
         for entry in entries:

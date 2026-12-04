@@ -423,3 +423,198 @@ def test_pagination_reads_the_http_header(header_and_length_site, tmp_path, opti
         check(crawl, "Pagination", "Contains Pagination", {"/next-by-header", "/prev-by-header"})
         check(crawl, "Pagination", "First Page", {"/next-by-header"})
         check(crawl, "Pagination", "Paginated 2+ Pages", {"/prev-by-header"})
+
+
+@pytest.fixture
+def duplicate_rows_site(native_project):
+    """SF 25 holds a value of a page once, SF 24 one row per occurrence."""
+    site = Site(native_project)
+    for table, column in (("duplicates_title", "title"), ("duplicates_h1", "h1"),
+                          ("duplicates_h2", "h2")):
+        for path, rows in (("/once", 1), ("/per-occurrence", 2)):
+            address = BASE + path
+            if address not in site.ids:
+                same = f"Value of {path}"
+                site.url(path, title_1=same, title_2=same, h1_1=same, h1_2=same,
+                         h2_1=same, h2_2=same)
+            for _ in range(rows):
+                site.insert(table, duplicate_key=f"VALUE OF {path.upper()}", encoded_url=address)
+    return site.save()
+
+
+@pytest.mark.parametrize("options", LOADS)
+def test_a_row_per_occurrence_does_not_make_a_page_its_own_duplicate(
+    duplicate_rows_site, tmp_path, options
+):
+    with load(duplicate_rows_site, options, tmp_path) as crawl:
+        for tab in ("Page Titles", "H1", "H2"):
+            check(crawl, tab, "Duplicate", {"/once"})
+
+
+@pytest.fixture
+def title_meta_site(native_project):
+    site = Site(native_project)
+    described = dict(meta_name_1="description", meta_content_1="Text", title_1="Title")
+    site.url("/complete", **described)
+    site.url("/bare", title_1="")
+    site.url("/bare-noindex", title_1="", meta_name_1="robots", meta_content_1="noindex")
+    site.url("/bare-canonicalised", title_1="", is_canonicalised=1)
+    site.url("/script.js", title_1="", content_type="application/javascript")
+    site.url("/gone", title_1="", response_code=404)
+    site.link("/complete", "/gone", 1, nofollow=1)
+    return site.save()
+
+
+MISSING_BOTH = [(BASE + "/bare", "Missing Title"), (BASE + "/bare", "Missing Meta Description")]
+
+
+def issues(rows) -> list[tuple[str, str]]:
+    return [(row["Address"], row["Issue"]) for row in rows]
+
+
+@pytest.mark.parametrize("options", LOADS)
+def test_title_meta_audit_follows_the_missing_filters(title_meta_site, tmp_path, options):
+    with load(title_meta_site, options, tmp_path) as crawl:
+        assert issues(crawl.title_meta_audit()) == MISSING_BOTH
+
+
+@pytest.mark.parametrize("profile", ["portable", "full"])
+def test_title_meta_audit_of_a_cache_without_its_source(title_meta_site, tmp_path, profile):
+    target = tmp_path / "portable.duckdb"
+    with load(title_meta_site, LOADS[1], tmp_path) as crawl:
+        crawl.export_duckdb(str(target), profile=profile)
+    with Crawl.from_duckdb(str(target)) as cached:
+        assert issues(cached.title_meta_audit()) == MISSING_BOTH
+
+
+def test_cache_without_issues_stores_an_empty_title_meta_audit(native_project, tmp_path):
+    site = Site(native_project)
+    site.url("/complete", title_1="Title", meta_name_1="description", meta_content_1="Text")
+    target = tmp_path / "portable.duckdb"
+    with load(site.save(), LOADS[1], tmp_path) as crawl:
+        crawl.export_duckdb(str(target))
+    with Crawl.from_duckdb(str(target)) as cached:
+        assert cached.title_meta_audit() == []
+
+
+@pytest.mark.parametrize("options", LOADS)
+def test_source_reads_of_the_reports_do_not_depend_on_column_case(
+    title_meta_site, tmp_path, options
+):
+    with load(title_meta_site, options, tmp_path) as crawl:
+        summary = crawl.summary()
+        assert summary["broken_pages"] == 1
+        assert summary["broken_inlinks"] == 1
+        assert summary["nofollow_inlinks"] == 1
+        for report in (crawl.broken_inlinks_report(), crawl.nofollow_inlinks_report()):
+            assert [row["Source"] for row in report] == [BASE + "/complete"]
+        assert [(r["Address"], r["Inlinks"]) for r in crawl.broken_links_report()] == [
+            (BASE + "/gone", 1)
+        ]
+
+
+# 2026-06-01, in milliseconds.
+CRAWLED = 1_780_272_000_000
+
+
+@pytest.fixture
+def refresh_and_expiry_site(native_project):
+    site = Site(native_project)
+
+    def robots(path, content):
+        site.url(path, timestamp=CRAWLED, meta_name_1="robots", meta_content_1=content)
+
+    robots("/expired", "unavailable_after: 2020-01-01")
+    robots("/expired-rfc850", "unavailable_after: Friday, 25-Jun-10 15:00:00 PST")
+    robots("/later", "unavailable_after: 2040-01-01")
+    robots("/unreadable", "unavailable_after: soon")
+    site.url("/expired-header", timestamp=CRAWLED,
+             x_robot_tag_1="unavailable_after: 25 Jun 2010 15:00:00 GMT")
+    site.url("/other-meta", timestamp=CRAWLED, meta_name_1="note",
+             meta_content_1="unavailable_after: 2020-01-01")
+    site.url("/refresh-header", timestamp=CRAWLED, is_redirect=1)
+    site.url("/refresh-header-self", timestamp=CRAWLED, is_redirect=1,
+             is_self_ref_meta_refresh=1)
+    return site.save()
+
+
+@pytest.mark.parametrize("options", LOADS)
+def test_past_unavailable_after_and_header_refresh_are_not_indexable(
+    refresh_and_expiry_site, tmp_path, options
+):
+    expected = {
+        "/expired": "Unavailable After",
+        "/expired-rfc850": "Unavailable After",
+        "/expired-header": "Unavailable After",
+        "/refresh-header": "Redirected",
+    }
+    indexable = {"/later", "/unreadable", "/other-meta", "/refresh-header-self"}
+    with load(refresh_and_expiry_site, options, tmp_path) as crawl:
+        for tab in ("internal_all", "page_titles_all"):
+            rows = {r["Address"].replace(BASE, ""): r for r in crawl.tab(tab)}
+            assert {
+                path: row["Indexability Status"]
+                for path, row in rows.items() if row["Indexability"] == "Non-Indexable"
+            } == expected, tab
+            assert set(rows) == set(expected) | indexable
+        check(crawl, "Meta Description", "Missing", indexable)
+
+
+@pytest.fixture
+def keyword_and_heading_site(native_project):
+    site = Site(native_project)
+    site.url("/upper", meta_name_1="keywords", meta_content_1="Alpha, Beta")
+    site.url("/lower", meta_name_1="keywords", meta_content_1="alpha, beta")
+    site.url("/second-h1", title_1="Same", h1_1="Other", h1_2="SAME")
+    return site.save()
+
+
+@pytest.mark.parametrize("options", LOADS)
+def test_keyword_case_and_the_second_h1(keyword_and_heading_site, tmp_path, options):
+    with load(keyword_and_heading_site, options, tmp_path) as crawl:
+        check(crawl, "Meta Keywords", "Duplicate", {"/upper", "/lower"})
+        check(crawl, "Page Titles", "Same as H1", {"/second-h1"})
+
+
+@pytest.fixture
+def no_response_site(native_project):
+    site = Site(native_project)
+    site.url("/page")
+    site.url("/timeout", response_code=0, content_type="")
+    site.url("/blocked", response_code=0, content_type="", blocked_by_robots_txt=1)
+    for path, values in (
+        ("/image.png", dict(content_type="image/png")),
+        ("/moved.png", dict(response_code=301)),
+        ("/gone.png", dict(response_code=404, content_type="image/png")),
+    ):
+        site.url(path, **values)
+        site.link("/page", path, 4, alt_text="a" * 101)
+    site.url("http://localhost:8000/dev", is_internal=0)
+    site.link("/page", "http://localhost:8000/dev", 1)
+    site.link("http://localhost:8000/dev", "http://localhost:8000/dev", 1)
+    return site.save()
+
+
+@pytest.mark.parametrize("options", LOADS)
+def test_internal_no_response_report_and_link_populations(no_response_site, tmp_path, options):
+    with load(no_response_site, options, tmp_path) as crawl:
+        tab = crawl.tab("response_codes_internal_no_response")
+        assert paths(tab) == {"/timeout"}
+        assert tab.count() == 1
+        assert edges(crawl.tab("images_with_alt_text_over_x_characters")) == {
+            ("/page", "/image.png"), ("/page", "/moved.png")
+        }
+        assert edges(crawl.tab("outlinks_to_localhost")) == {
+            ("/page", "http://localhost:8000/dev")
+        }
+
+
+def test_portable_cache_without_source_counts_internal_no_response(no_response_site, tmp_path):
+    target = tmp_path / "portable.duckdb"
+    with load(no_response_site, LOADS[1], tmp_path) as crawl:
+        crawl.export_duckdb(str(target))
+    name = "response_codes_internal_no_response"
+    with Crawl.from_duckdb(str(target)) as cached:
+        assert cached.tab(name).count() == 1
+        assert cached.tab_counts([name]) == {name: 1}
+        assert paths(cached._backend.tab_rows(name, 10)) == {"/timeout"}

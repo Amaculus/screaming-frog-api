@@ -72,8 +72,8 @@ def register_page_title_filters() -> None:
             tab="Page Titles",
             description="Title text matches H1.",
             sql_where=(
-                "TITLE_1 IS NOT NULL AND TRIM(TITLE_1) <> '' AND H1_1 IS NOT NULL "
-                "AND UPPER(TITLE_1) = UPPER(H1_1)"
+                "TITLE_1 IS NOT NULL AND TRIM(TITLE_1) <> '' "
+                "AND (UPPER(TITLE_1) = UPPER(H1_1) OR UPPER(TITLE_1) = UPPER(H1_2))"
             ),
             columns=["Title 1", "H1-1"],
             population="html",

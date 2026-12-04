@@ -39,6 +39,7 @@ def _urls_table() -> sqlite3.Connection:
         "IS_CANONICALISED INTEGER DEFAULT 0",
         "NUM_METAREFRESH INTEGER DEFAULT 0",
         "IS_SELF_REF_META_REFRESH INTEGER DEFAULT 0",
+        "IS_REDIRECT INTEGER DEFAULT 0",
     ]
     for index in range(1, 21):
         columns += [
@@ -73,6 +74,7 @@ def _urls_table() -> sqlite3.Connection:
             "NUM_METAREFRESH": 1, "META_NAME_1": "robots", "META_CONTENT_1": "noindex",
         },
         "self-refresh": {"NUM_METAREFRESH": 1, "IS_SELF_REF_META_REFRESH": 1},
+        "header-refresh": {"IS_REDIRECT": 1},
         "none": {"META_NAME_1": "robots", "META_CONTENT_1": "max-snippet:5, none"},
         "header-none": {"X_ROBOT_TAG_1": "none"},
         "preview-none": {"META_NAME_1": "robots", "META_CONTENT_1": "max-image-preview:none"},
@@ -125,6 +127,7 @@ def test_a_non_2xx_url_is_non_indexable(tab: str) -> None:
         "refresh": "Non-Indexable",
         "refresh-noindex": "Non-Indexable",
         "self-refresh": "Indexable",
+        "header-refresh": "Non-Indexable",
         "none": "Non-Indexable",
         "header-none": "Non-Indexable",
         "preview-none": "Indexable",
@@ -143,6 +146,7 @@ def test_a_non_2xx_url_is_non_indexable(tab: str) -> None:
         "refresh": "Redirected",
         "refresh-noindex": "Redirected",
         "self-refresh": None,
+        "header-refresh": "Redirected",
         "none": "noindex",
         "header-none": "noindex",
         "preview-none": None,

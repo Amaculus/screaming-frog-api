@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import zipfile
 
+import pytest
+
 from screamingfrog.db.crawl_config import CrawlSettings, read_crawl_settings
 
 
@@ -74,3 +76,34 @@ def test_unreadable_configuration_keeps_the_defaults(tmp_path) -> None:
     assert read_crawl_settings(tmp_path / "missing.dbseospider") == CrawlSettings()
     for name, data in (("spiderconfig.json", b"{broken"), ("spiderconfig", b"\xac\xed")):
         assert read_crawl_settings(_archive(tmp_path, name, data)) == CrawlSettings()
+
+
+@pytest.mark.parametrize("document", [
+    b"[]",
+    b"[1]",
+    b"null",
+    b'"text"',
+    b"7",
+    b'{"crawlConfig": "no", "spiderStructuredDataConfig": [1]}',
+    b'{"crawlConfig": [1], "spiderStructuredDataConfig": 3}',
+    b'{"spiderStructuredDataConfig": {"extractJsonLd": "yes", "extractMicrodata": {},'
+    b' "extractRdfa": 1}}',
+    b"[" * 100_000 + b"]" * 100_000,
+    b'{"a":' * 100_000 + b"1" + b"}" * 100_000,
+])
+def test_hostile_json_configuration_keeps_the_defaults(tmp_path, document) -> None:
+    path = _archive(tmp_path, "spiderconfig.json", document)
+    assert read_crawl_settings(path) == CrawlSettings()
+
+
+@pytest.mark.parametrize("name", ["spiderconfig.json", "spiderconfig"])
+def test_a_corrupt_compressed_member_keeps_the_defaults(tmp_path, name) -> None:
+    path = tmp_path / "crawl.dbseospider"
+    member = f"serialised_data/{name}"
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(member, b"x" * 4000)
+    data = bytearray(path.read_bytes())
+    start = 30 + len(member)  # the local file header, then the deflate stream
+    data[start : start + 4] = b"\xff\xff\xff\xff"
+    path.write_bytes(bytes(data))
+    assert read_crawl_settings(path) == CrawlSettings()

@@ -31,9 +31,9 @@ def _keywords_value_expr() -> str:
 def _duplicate_keywords(eligible) -> str:
     value = _keywords_value_expr()
     return (
-        f"{value} IN (SELECT {value} FROM APP.URLS "
+        f"UPPER({value}) IN (SELECT UPPER({value}) FROM APP.URLS "
         f"WHERE {eligible('APP.URLS')} AND {value} IS NOT NULL "
-        f"GROUP BY {value} HAVING COUNT(*) > 1)"
+        f"GROUP BY UPPER({value}) HAVING COUNT(*) > 1)"
     )
 
 
