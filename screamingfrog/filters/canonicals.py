@@ -11,7 +11,7 @@ def register_canonical_filters() -> None:
         "JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID "
         "JOIN APP.URLS u ON u.ENCODED_URL = d.ENCODED_URL "
         "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL "
-        "AND l.LINK_TYPE = 6 "
+        "AND l.LINK_TYPE IN (6, 7) "
         # A non-indexable page that names itself is not counted.
         "AND d.ENCODED_URL <> s.ENCODED_URL AND NOT " + indexable_sql("u") + ")"
     )
@@ -35,7 +35,7 @@ def register_canonical_filters() -> None:
             sql_where=(
                 "NOT EXISTS (SELECT 1 FROM APP.LINKS l "
                 "JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID "
-                "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 6)"
+                "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (6, 7))"
             ),
             population="html_or_pdf",
             indexable_only=True,
@@ -47,7 +47,7 @@ def register_canonical_filters() -> None:
             sql_where=(
                 "(SELECT COUNT(*) FROM APP.LINKS l "
                 "JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID "
-                "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 6) > 1"
+                "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (6, 7)) > 1"
             ),
             population="html_or_pdf",
         ),
@@ -59,7 +59,7 @@ def register_canonical_filters() -> None:
                 "(SELECT COUNT(DISTINCT d.ENCODED_URL) FROM APP.LINKS l "
                 "JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID "
                 "JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID "
-                "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 6) > 1"
+                "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (6, 7)) > 1"
             ),
             population="html_or_pdf",
         ),
@@ -75,7 +75,7 @@ def register_canonical_filters() -> None:
             sql_where=(
                 "EXISTS (SELECT 1 FROM APP.LINKS l "
                 "JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID "
-                "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 6)"
+                "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (6, 7))"
             ),
             population="html_or_pdf",
         ),
@@ -113,7 +113,7 @@ def register_canonical_filters() -> None:
                 "JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID "
                 "JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID "
                 "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL "
-                "AND l.LINK_TYPE = 6 AND d.ENCODED_URL = s.ENCODED_URL)"
+                "AND l.LINK_TYPE IN (6, 7) AND d.ENCODED_URL = s.ENCODED_URL)"
             ),
             population="html_or_pdf",
         ),

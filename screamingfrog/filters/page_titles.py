@@ -32,7 +32,7 @@ def register_page_title_filters() -> None:
             name="Over X Characters",
             tab="Page Titles",
             description="Title length over 60 characters.",
-            sql_where="TITLE_1 IS NOT NULL AND LENGTH(TITLE_1) > 60",
+            sql_where="LENGTH(TITLE_1) > 60 OR LENGTH(TITLE_2) > 60",
             columns=["Title 1"],
             population="html",
             indexable_only=True,
@@ -41,7 +41,10 @@ def register_page_title_filters() -> None:
             name="Below X Characters",
             tab="Page Titles",
             description="Title length below 30 characters.",
-            sql_where="TITLE_1 IS NOT NULL AND TRIM(TITLE_1) <> '' AND LENGTH(TITLE_1) < 30",
+            sql_where=(
+                "(TRIM(TITLE_1) <> '' AND LENGTH(TITLE_1) < 30) "
+                "OR (TRIM(TITLE_2) <> '' AND LENGTH(TITLE_2) < 30)"
+            ),
             columns=["Title 1"],
             population="html",
             indexable_only=True,

@@ -22103,7 +22103,7 @@
     },
     {
       "csv_column": "Occurrences",
-      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 6)",
+      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (6, 7))",
       "db_table": "APP.URLS"
     },
     {
@@ -22123,12 +22123,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Meta Robots 1",
@@ -22152,21 +22148,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "canonicals_canonical_is_relative.csv": [
@@ -22177,7 +22165,7 @@
     },
     {
       "csv_column": "Occurrences",
-      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 6)",
+      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (6, 7))",
       "db_table": "APP.URLS"
     },
     {
@@ -22197,12 +22185,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Meta Robots 1",
@@ -22226,21 +22210,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "canonicals_canonicalised.csv": [
@@ -22251,7 +22227,7 @@
     },
     {
       "csv_column": "Occurrences",
-      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 6)",
+      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (6, 7))",
       "db_table": "APP.URLS"
     },
     {
@@ -22271,12 +22247,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Meta Robots 1",
@@ -22300,21 +22272,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "canonicals_contains_canonical.csv": [
@@ -22325,7 +22289,7 @@
     },
     {
       "csv_column": "Occurrences",
-      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 6)",
+      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (6, 7))",
       "db_table": "APP.URLS"
     },
     {
@@ -22345,12 +22309,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Meta Robots 1",
@@ -22374,21 +22334,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "canonicals_contains_fragment_url.csv": [
@@ -22399,7 +22351,7 @@
     },
     {
       "csv_column": "Occurrences",
-      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 6)",
+      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (6, 7))",
       "db_table": "APP.URLS"
     },
     {
@@ -22419,12 +22371,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Meta Robots 1",
@@ -22448,21 +22396,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "canonicals_invalid_attribute_in_annotation.csv": [
@@ -22473,7 +22413,7 @@
     },
     {
       "csv_column": "Occurrences",
-      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 6)",
+      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (6, 7))",
       "db_table": "APP.URLS"
     },
     {
@@ -22493,12 +22433,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Meta Robots 1",
@@ -22522,21 +22458,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "canonicals_missing.csv": [
@@ -22547,7 +22475,7 @@
     },
     {
       "csv_column": "Occurrences",
-      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 6)",
+      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (6, 7))",
       "db_table": "APP.URLS"
     },
     {
@@ -22567,12 +22495,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Meta Robots 1",
@@ -22596,21 +22520,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "canonicals_multiple.csv": [
@@ -22621,7 +22537,7 @@
     },
     {
       "csv_column": "Occurrences",
-      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 6)",
+      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (6, 7))",
       "db_table": "APP.URLS"
     },
     {
@@ -22641,12 +22557,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Meta Robots 1",
@@ -22670,21 +22582,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "canonicals_multiple_conflicting.csv": [
@@ -22695,7 +22599,7 @@
     },
     {
       "csv_column": "Occurrences",
-      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 6)",
+      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (6, 7))",
       "db_table": "APP.URLS"
     },
     {
@@ -22715,12 +22619,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Meta Robots 1",
@@ -22744,21 +22644,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "canonicals_nonindexable_canonical.csv": [
@@ -22769,7 +22661,7 @@
     },
     {
       "csv_column": "Occurrences",
-      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 6)",
+      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (6, 7))",
       "db_table": "APP.URLS"
     },
     {
@@ -22789,12 +22681,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Meta Robots 1",
@@ -22818,21 +22706,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "canonicals_nonindexable_canonicals.csv": [
@@ -22935,7 +22815,7 @@
     },
     {
       "csv_column": "Occurrences",
-      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 6)",
+      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (6, 7))",
       "db_table": "APP.URLS"
     },
     {
@@ -22955,12 +22835,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Meta Robots 1",
@@ -22984,21 +22860,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "canonicals_self_referencing.csv": [
@@ -23009,7 +22877,7 @@
     },
     {
       "csv_column": "Occurrences",
-      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 6)",
+      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (6, 7))",
       "db_table": "APP.URLS"
     },
     {
@@ -23029,12 +22897,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Meta Robots 1",
@@ -23058,21 +22922,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "canonicals_unlinked.csv": [
@@ -23083,7 +22939,7 @@
     },
     {
       "csv_column": "Occurrences",
-      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 6)",
+      "db_expression": "(SELECT COUNT(*) FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (6, 7))",
       "db_table": "APP.URLS"
     },
     {
@@ -23103,12 +22959,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Meta Robots 1",
@@ -23132,21 +22984,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "change_detection_all.csv": [
@@ -39275,12 +39119,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "directives_follow.csv": [
@@ -39316,12 +39156,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "directives_index.csv": [
@@ -39357,12 +39193,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "directives_maximagepreview.csv": [
@@ -39398,12 +39230,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "directives_maxsnippet.csv": [
@@ -39439,12 +39267,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "directives_maxvideopreview.csv": [
@@ -39480,12 +39304,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "directives_noarchive.csv": [
@@ -39521,12 +39341,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "directives_nofollow.csv": [
@@ -39562,12 +39378,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "directives_noimageindex.csv": [
@@ -39603,12 +39415,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "directives_noindex.csv": [
@@ -39644,12 +39452,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "directives_none.csv": [
@@ -39685,12 +39489,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "directives_noodp.csv": [
@@ -39726,12 +39526,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "directives_nosnippet.csv": [
@@ -39767,12 +39563,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "directives_notranslate.csv": [
@@ -39808,12 +39600,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "directives_noydir.csv": [
@@ -39849,12 +39637,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "directives_outside_head.csv": [
@@ -39890,12 +39674,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "directives_refresh.csv": [
@@ -39931,12 +39711,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "directives_unavailable_after.csv": [
@@ -39972,12 +39748,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     }
   ],
   "efficiently_encode_images_report.csv": [
@@ -44506,21 +44278,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "amphtml Link Element",
@@ -59846,21 +59610,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "amphtml Link Element",
@@ -62115,21 +61871,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "amphtml Link Element",
@@ -64404,21 +64152,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "amphtml Link Element",
@@ -79483,21 +79223,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "amphtml Link Element",
@@ -81752,21 +81484,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "amphtml Link Element",
@@ -84021,21 +83745,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "amphtml Link Element",
@@ -86521,21 +86237,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "amphtml Link Element",
@@ -88967,21 +88675,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "amphtml Link Element",
@@ -91236,21 +90936,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "amphtml Link Element",
@@ -94044,21 +93736,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "amphtml Link Element",
@@ -96313,21 +95997,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "amphtml Link Element",
@@ -105769,21 +105445,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Canonical Link Element 1",
@@ -105792,12 +105460,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Meta Robots 1",
@@ -105838,21 +105502,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Canonical Link Element 1",
@@ -105861,12 +105517,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Meta Robots 1",
@@ -105907,21 +105559,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Canonical Link Element 1",
@@ -105930,12 +105574,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Meta Robots 1",
@@ -105976,21 +105616,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Canonical Link Element 1",
@@ -105999,12 +105631,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Meta Robots 1",
@@ -106127,21 +105755,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Canonical Link Element 1",
@@ -106150,12 +105770,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Meta Robots 1",
@@ -106196,21 +105812,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Canonical Link Element 1",
@@ -106219,12 +105827,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Meta Robots 1",
@@ -106265,21 +105869,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Canonical Link Element 1",
@@ -106288,12 +105884,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Meta Robots 1",
@@ -106334,21 +105926,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Canonical Link Element 1",
@@ -106357,12 +105941,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Meta Robots 1",
@@ -106403,21 +105983,13 @@
     },
     {
       "csv_column": "HTTP rel=\"next\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "next",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 11 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "HTTP rel=\"prev\" 1",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "prev",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 9 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Canonical Link Element 1",
@@ -106426,12 +105998,8 @@
     },
     {
       "csv_column": "HTTP Canonical",
-      "db_column": "HTTP_RESPONSE_HEADER_COLLECTION",
       "db_table": "APP.URLS",
-      "header_extract": {
-        "rel": "canonical",
-        "type": "link_rel"
-      }
+      "db_expression": "(SELECT d.ENCODED_URL FROM APP.LINKS l JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID JOIN APP.UNIQUE_URLS d ON l.DST_ID = d.ID WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 7 FETCH FIRST 1 ROWS ONLY)"
     },
     {
       "csv_column": "Meta Robots 1",

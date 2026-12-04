@@ -38,6 +38,15 @@ def _description_value_expr() -> str:
     return "COALESCE(" + ", ".join(parts) + ")"
 
 
+def _any_description(first: str, comparison: str) -> str:
+    """The first description, or any further one, has a length that compares."""
+    others = " OR ".join(
+        f"({_name_is_description(name)} AND {content} <> '' AND LENGTH({content}) {comparison})"
+        for name, content in zip(_META_NAME_COLUMNS, _META_CONTENT_COLUMNS)
+    )
+    return f"LENGTH({first}) {comparison} OR {others}"
+
+
 def _repeated_description() -> str:
     """The page gives more descriptions than it has distinct values."""
     given = " + ".join(
@@ -83,7 +92,7 @@ def register_meta_description_filters() -> None:
             name="Over X Characters",
             tab="Meta Description",
             description="Meta description over 155 characters.",
-            sql_where=f"{desc_value} IS NOT NULL AND LENGTH({desc_value}) > 155",
+            sql_where=_any_description(desc_value, "> 155"),
             population="html",
             indexable_only=True,
         ),
@@ -91,7 +100,7 @@ def register_meta_description_filters() -> None:
             name="Below X Characters",
             tab="Meta Description",
             description="Meta description below 70 characters.",
-            sql_where=f"{desc_value} IS NOT NULL AND LENGTH({desc_value}) < 70",
+            sql_where=_any_description(desc_value, "< 70"),
             population="html",
             indexable_only=True,
         ),

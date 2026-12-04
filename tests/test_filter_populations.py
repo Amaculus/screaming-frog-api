@@ -360,3 +360,66 @@ def test_all_inlinks_and_all_outlinks_keep_every_link(link_site, tmp_path):
     with load(link_site, {}, tmp_path) as crawl:
         assert len(list(crawl.tab("all_inlinks"))) == 8
         assert len(list(crawl.tab("all_outlinks"))) == 8
+
+
+# One code point, two UTF-16 units.
+EMOJI = "\U0001F331"
+
+
+@pytest.fixture
+def header_and_length_site(native_project):
+    site = Site(native_project)
+    site.url("/header-self")
+    site.url("/header-other", is_canonicalised=1)
+    site.url("/both")
+    site.url("/none")
+    site.link("/header-self", "/header-self", 7)
+    site.link("/header-other", "/header-self", 7)
+    site.link("/both", "/both", 6)
+    site.link("/both", "/header-self", 7)
+    # 61 UTF-16 units in 60 code points, and 30 in 29
+    site.url("/long", title_1="a" * 59 + EMOJI, h1_1="a" * 69 + EMOJI)
+    site.url("/short-enough", title_1="a" * 28 + EMOJI, h1_1="a" * 70)
+    site.url("/second", title_1="a" * 40, title_2="b" * 61, h1_1="x", h1_2="y" * 71)
+    site.url("/next-by-header")
+    site.url("/prev-by-header")
+    site.link("/next-by-header", "/prev-by-header", 11)
+    site.link("/prev-by-header", "/next-by-header", 9)
+    return site.save()
+
+
+@pytest.mark.parametrize("options", LOADS)
+def test_http_header_canonicals_count(header_and_length_site, tmp_path, options):
+    with load(header_and_length_site, options, tmp_path) as crawl:
+        check(crawl, "Canonicals", "Contains Canonical", {"/header-self", "/header-other", "/both"})
+        check(crawl, "Canonicals", "Self Referencing", {"/header-self", "/both"})
+        check(crawl, "Canonicals", "Multiple", {"/both"})
+        check(crawl, "Canonicals", "Multiple Conflicting", {"/both"})
+        assert "/none" in paths(crawl.tab("Canonicals").filter(gui="Missing"))
+        assert "/header-self" not in paths(crawl.tab("Canonicals").filter(gui="Missing"))
+        rows = {r["Address"]: r for r in crawl.tab("canonicals_all")}
+        # headers are not stored in this crawl: the link table holds the canonical
+        assert rows[BASE + "/header-other"]["HTTP Canonical"] == BASE + "/header-self"
+        assert rows[BASE + "/header-other"]["Occurrences"] == 1
+        assert rows[BASE + "/both"]["Occurrences"] == 2
+
+
+@pytest.mark.parametrize("options", LOADS)
+def test_character_filters_count_utf16_units_of_both_values(
+    header_and_length_site, tmp_path, options
+):
+    with load(header_and_length_site, options, tmp_path) as crawl:
+        check(crawl, "Page Titles", "Over X Characters", {"/long", "/second"})
+        check(crawl, "H1", "Over X Characters", {"/long", "/second"})
+        short = paths(crawl.tab("Page Titles").filter(gui="Below X Characters"))
+        assert "/short-enough" not in short
+        rows = {r["Address"]: r for r in crawl.tab("page_titles_all")}
+        assert rows[BASE + "/long"]["Title 1 Length"] == 61
+
+
+@pytest.mark.parametrize("options", LOADS)
+def test_pagination_reads_the_http_header(header_and_length_site, tmp_path, options):
+    with load(header_and_length_site, options, tmp_path) as crawl:
+        check(crawl, "Pagination", "Contains Pagination", {"/next-by-header", "/prev-by-header"})
+        check(crawl, "Pagination", "First Page", {"/next-by-header"})
+        check(crawl, "Pagination", "Paginated 2+ Pages", {"/prev-by-header"})
