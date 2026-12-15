@@ -618,3 +618,31 @@ def test_portable_cache_without_source_counts_internal_no_response(no_response_s
         assert cached.tab(name).count() == 1
         assert cached.tab_counts([name]) == {name: 1}
         assert paths(cached._backend.tab_rows(name, 10)) == {"/timeout"}
+
+
+@pytest.mark.parametrize("options", LOADS)
+def test_standalone_none_survives_a_preview_directive(native_project, tmp_path, options):
+    site = Site(native_project)
+    site.url("/none-first", meta_name_1="robots", meta_content_1="none, max-image-preview:none")
+    site.url("/none-last", meta_name_1="robots", meta_content_1="max-image-preview: none, NONE")
+    site.url("/preview-only", meta_name_1="robots", meta_content_1="max-image-preview: none")
+    site.url("/header", x_robot_tag_1="none, max-image-preview:none")
+    with load(site.save(), options, tmp_path) as crawl:
+        rows = {r["Address"].replace(BASE, ""): r for r in crawl.tab("internal_all")}
+        assert {path for path, row in rows.items() if row["Indexability"] == "Non-Indexable"} == {"/none-first", "/none-last", "/header"}
+        check(crawl, "Meta Description", "Missing", {"/preview-only"})
+
+
+@pytest.mark.parametrize("options", LOADS)
+def test_expiry_compares_each_pages_own_crawl_timestamp(native_project, tmp_path, options):
+    from datetime import datetime, timezone
+    site = Site(native_project)
+    for prefix, directive in (("meta", {"meta_name_1": "robots", "meta_content_1": "unavailable_after: 2026-12-01"}),
+                              ("header", {"x_robot_tag_1": "unavailable_after: 2026-12-01"})):
+        for suffix, day in (("before", "2026-11-30"), ("same", "2026-12-01"), ("after", "2026-12-02")):
+            stamp = int(datetime.fromisoformat(day).replace(tzinfo=timezone.utc).timestamp() * 1000)
+            site.url(f"/{prefix}-{suffix}", timestamp=stamp, **directive)
+    with load(site.save(), options, tmp_path) as crawl:
+        rows = {r["Address"].replace(BASE, ""): r for r in crawl.tab("internal_all")}
+        assert {path for path, row in rows.items() if row["Indexability Status"] == "Unavailable After"} == {"/meta-after", "/header-after"}
+        check(crawl, "Meta Description", "Missing", {"/meta-before", "/meta-same", "/header-before", "/header-same"})

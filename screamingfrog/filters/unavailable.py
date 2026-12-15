@@ -56,7 +56,7 @@ def _crawl_date(timestamp: Any) -> date:
 
 
 def find_past_unavailable(conn: Any, columns: Any) -> tuple:
-    """((column, (value, ...)), ...) for ``population.indexability_expression``."""
+    """((column, ((value, cutoff_ms), ...)), ...) for ``population.indexability_expression``."""
     known = {str(column).upper() for column in columns}
     candidates = [c for c in DIRECTIVE_COLUMNS if c in known]
     if not candidates or "TIMESTAMP" not in known:
@@ -66,7 +66,7 @@ def find_past_unavailable(conn: Any, columns: Any) -> tuple:
     cursor.execute(
         f"SELECT APP.URLS.TIMESTAMP, {', '.join(candidates)} FROM APP.URLS WHERE {where}"
     )
-    found: dict[str, dict[str, None]] = {}
+    found: dict[str, dict[str, int]] = {}
     total = 0
     while rows := cursor.fetchmany(1000):
         for row in rows:
@@ -86,7 +86,9 @@ def find_past_unavailable(conn: Any, columns: Any) -> tuple:
                         "More than %d past unavailable_after values; the rest read as available",
                         _MAX_VALUES,
                     )
-                    return tuple((c, tuple(v)) for c, v in found.items())
-                values[value] = None
+                    return tuple((c, tuple(v.items())) for c, v in found.items())
+                # SF stores crawl timestamps as epoch milliseconds. Match the
+                # expiry against each row, not against another page's crawl date.
+                values[value] = ((until - date(1970, 1, 1)).days + 1) * 86_400_000
                 total += 1
-    return tuple((c, tuple(v)) for c, v in found.items() if v)
+    return tuple((c, tuple(v.items())) for c, v in found.items() if v)

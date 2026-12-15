@@ -90,10 +90,13 @@ def _flag(alias: str, name: str) -> str:
 
 def none_directive_sql(column: str) -> str:
     """A robots value carrying "none". "max-image-preview:none" is not one."""
-    return (
-        f"(LOWER({column}) LIKE '%none%' AND LOWER({column}) NOT LIKE '%preview:none%' "
-        f"AND LOWER({column}) NOT LIKE '%preview: none%')"
-    )
+    # Match a standalone comma-separated directive. A preview setting in a
+    # different token must not suppress an explicit "none" on the same line.
+    value = f"TRIM(LOWER({column}))"
+    patterns = ("none", "none,%", "none %", "%,none", "%, none",
+                "%,none,%", "%, none,%", "%,none %", "%, none %")
+    return "(" + " OR ".join(f"{value} LIKE '{pattern}'" for pattern in patterns) + ")"
+
 
 
 def _forbids_indexing(column: str) -> str:
@@ -127,7 +130,7 @@ def _refresh_redirect_sql(alias: str) -> str:
 
 
 # Directive columns with the values whose "unavailable_after" date had passed
-# when the page was crawled: ((column, (value, ...)), ...). The dates are free
+# when the page was crawled: ((column, ((value, cutoff_ms), ...)), ...). The dates are free
 # text, so they are read in Python, per crawl (see ``filters.unavailable``).
 PastUnavailable = tuple
 
@@ -135,8 +138,10 @@ PastUnavailable = tuple
 def _past_unavailable_sql(alias: str, past: PastUnavailable) -> str:
     clauses = []
     for column, values in past:
-        quoted = ", ".join(f"'{value}'" for value in values)
-        clause = f"{_column(alias, column)} IN ({quoted})"
+        clause = "(" + " OR ".join(
+            f"({_column(alias, column)} = '{value}' AND {_column(alias, 'TIMESTAMP')} >= {cutoff})"
+            for value, cutoff in values
+        ) + ")"
         if column.startswith("META_CONTENT"):
             name = _column(alias, column.replace("CONTENT", "NAME"))
             clause = f"(LOWER({name}) IN ({_ROBOT_NAMES}) AND {clause})"

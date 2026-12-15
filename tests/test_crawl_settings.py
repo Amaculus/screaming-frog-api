@@ -88,8 +88,8 @@ def test_unreadable_configuration_keeps_the_defaults(tmp_path) -> None:
     b'{"crawlConfig": [1], "spiderStructuredDataConfig": 3}',
     b'{"spiderStructuredDataConfig": {"extractJsonLd": "yes", "extractMicrodata": {},'
     b' "extractRdfa": 1}}',
-    b"[" * 100_000 + b"]" * 100_000,
-    b'{"a":' * 100_000 + b"1" + b"}" * 100_000,
+    pytest.param(b"[" * 100_000 + b"]" * 100_000, id="deep-array"),
+    pytest.param(b'{"a":' * 100_000 + b"1" + b"}" * 100_000, id="deep-object"),
 ])
 def test_hostile_json_configuration_keeps_the_defaults(tmp_path, document) -> None:
     path = _archive(tmp_path, "spiderconfig.json", document)
