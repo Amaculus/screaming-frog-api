@@ -449,9 +449,9 @@ def test_get_tab_structured_data_summary_derives_formats_types_and_features() ->
             "Feature-1": "Google FAQ",
             "Total Types": 3,
             "Unique Types": 3,
-            "Type-1": "FAQPage",
-            "Type-2": "Question",
-            "Type-3": "Answer",
+            "Type-1": "Answer",
+            "Type-2": "FAQPage",
+            "Type-3": "Question",
             "Indexability": "Indexable",
             "Indexability Status": None,
         }

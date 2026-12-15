@@ -39,7 +39,10 @@ DEFAULT_DUCKDB_HELPERS: tuple[str, ...] = (
 #   3: redirect_edges now falls back to the APP.LINKS redirect edge when the
 #      crawl stored no response headers (previously every such crawl produced
 #      zero redirect edges).
-DUCKDB_HELPER_SCHEMA_VERSION = 3
+#   4: "Indexability" is Non-Indexable for every non-2xx response, with the
+#      status "Redirected", "Client Error", "Server Error" or "No Response".
+#      Before this, a 301 or a 404 read as Indexable.
+DUCKDB_HELPER_SCHEMA_VERSION = 4
 DUCKDB_HELPER_SCHEMA_VERSIONS: dict[str, int] = {
     "internal_basic": DUCKDB_HELPER_SCHEMA_VERSION,
     "internal_common": DUCKDB_HELPER_SCHEMA_VERSION,
@@ -55,7 +58,14 @@ DUCKDB_HELPER_SCHEMA_VERSIONS: dict[str, int] = {
 #   1: baseline (tabs written before versioning existed report 0 and rebuild).
 #   2: "Redirect URL" now resolves via the APP.LINKS redirect edge, so every
 #      3xx row previously cached as a self-redirect is wrong.
-DUCKDB_EXPORT_SCHEMA_VERSION = 2
+#   3: structured-data tabs decode JSON-LD whose gzip stream crosses a Java
+#      block-data record, and carry a "Decode Errors" column. Before this, most
+#      JSON-LD read as absent, so a cached "Total Types" of 0 is wrong.
+#      The same version covers "Indexability" now reading Non-Indexable for
+#      every non-2xx response (see DUCKDB_HELPER_SCHEMA_VERSION 4), and the
+#      columns the absent-column guard used to drop (custom extractions, link
+#      "Rel", hreflang slot 2), which were cached as NULL.
+DUCKDB_EXPORT_SCHEMA_VERSION = 3
 _LINKS_CORE_TABS: frozenset[str] = frozenset({"all_inlinks.csv", "all_outlinks.csv"})
 _CHAIN_TABS: frozenset[str] = frozenset(
     {"redirect_chains.csv", "canonical_chains.csv", "redirect_and_canonical_chains.csv"}
@@ -1443,6 +1453,13 @@ def _insert_row_batch(
         if inserted:
             return
 
+    if callable(getattr(conn, "register", None)) and _insert_row_batch_pandas(
+        conn, relation_name, columns, rows
+    ):
+        return
+
+    # Last resort. executemany writes row by row, and in autocommit each row can
+    # reach the disk on its own: a crawl of a few thousand pages takes minutes.
     placeholders = ", ".join("?" for _ in columns)
     sql = f"INSERT INTO {relation_name} ({quoted_columns}) VALUES ({placeholders})"
     values = [
@@ -1450,6 +1467,46 @@ def _insert_row_batch(
         for row in rows
     ]
     conn.executemany(sql, values)
+
+
+def _insert_row_batch_pandas(
+    conn: Any,
+    relation_name: str,
+    columns: Sequence[str],
+    rows: Sequence[Mapping[str, Any]],
+) -> bool:
+    """Insert one batch as a pandas frame; False when that is not possible.
+
+    Used without pyarrow. Object columns keep None as NULL and let the target
+    table's types apply. One INSERT statement, so a failure inserts nothing.
+    """
+    alias = f"sf_pandas_{uuid.uuid4().hex}"
+    quoted = ", ".join(_quote_identifier(column) for column in columns)
+    registered = False
+    try:
+        import pandas as pd  # type: ignore
+
+        frame = pd.DataFrame(
+            {
+                column: pd.Series(
+                    [_convert_duckdb_value(row.get(column)) for row in rows], dtype=object
+                )
+                for column in columns
+            }
+        )
+        conn.register(alias, frame)
+        registered = True
+        conn.execute(f"INSERT INTO {relation_name} ({quoted}) SELECT {quoted} FROM {alias}")
+        return True
+    except Exception as exc:
+        logger.debug("pandas batch insert unavailable; using executemany: %s", exc)
+        return False
+    finally:
+        if registered:
+            try:
+                conn.unregister(alias)
+            except Exception as exc:
+                logger.debug("Unable to unregister pandas batch %s: %s", alias, exc)
 
 
 def _insert_rows_evolving(
