@@ -627,9 +627,10 @@ def test_standalone_none_survives_a_preview_directive(native_project, tmp_path, 
     site.url("/none-last", meta_name_1="robots", meta_content_1="max-image-preview: none, NONE")
     site.url("/preview-only", meta_name_1="robots", meta_content_1="max-image-preview: none")
     site.url("/header", x_robot_tag_1="none, max-image-preview:none")
+    site.url("/agent-header", x_robot_tag_1="googlebot: none")
     with load(site.save(), options, tmp_path) as crawl:
         rows = {r["Address"].replace(BASE, ""): r for r in crawl.tab("internal_all")}
-        assert {path for path, row in rows.items() if row["Indexability"] == "Non-Indexable"} == {"/none-first", "/none-last", "/header"}
+        assert {path for path, row in rows.items() if row["Indexability"] == "Non-Indexable"} == {"/none-first", "/none-last", "/header", "/agent-header"}
         check(crawl, "Meta Description", "Missing", {"/preview-only"})
 
 

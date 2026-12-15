@@ -95,7 +95,11 @@ def none_directive_sql(column: str) -> str:
     value = f"TRIM(LOWER({column}))"
     patterns = ("none", "none,%", "none %", "%,none", "%, none",
                 "%,none,%", "%, none,%", "%,none %", "%, none %")
-    return "(" + " OR ".join(f"{value} LIKE '{pattern}'" for pattern in patterns) + ")"
+    standalone = " OR ".join(f"{value} LIKE '{pattern}'" for pattern in patterns)
+    # Preserve existing agent-prefixed X-Robots-Tag forms ("googlebot: none").
+    targeted = (f"({value} LIKE '%none%' AND {value} NOT LIKE '%preview:none%' "
+                f"AND {value} NOT LIKE '%preview: none%')")
+    return f"({targeted} OR {standalone})"
 
 
 
