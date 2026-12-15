@@ -55,8 +55,24 @@ def test_cached_report_tabs_do_not_answer_page_filters(hreflang_project, tmp_pat
         view = crawl.tab("Hreflang").filter(gui=name)
         assert {row["Address"] for row in view} == {BASE + path for path in expected}
         assert view.count() == len(expected)
+        assert view.first()["Address"] in {BASE + path for path in expected}
+        assert {row["Address"] for row in view.select("Address")} == {BASE + path for path in expected}
+        assert crawl._backend.tab_counts(["Hreflang"], filters={"__gui__": name}) == {"Hreflang": len(expected)}
 
 
 def test_multiple_entries_tab_applies_the_filter(hreflang_project):
     with Crawl.load(str(hreflang_project)) as crawl:
         assert {row["Address"] for row in crawl.tab("hreflang_multiple_entries")} == {BASE + "/new"}
+
+
+def test_materialized_link_report_cannot_answer_page_samples_or_projections(hreflang_project, tmp_path):
+    with Crawl.load(str(hreflang_project), duckdb_path=str(tmp_path / "cache.duckdb")) as crawl:
+        crawl._backend.conn.execute(
+            "CREATE TABLE main.sf_tab_hreflang_missing_return_links AS "
+            "SELECT 'https://example.test/' AS Source, 'https://example.test/new' AS Destination "
+            "UNION ALL SELECT 'https://example.test/', 'https://example.test/old'"
+        )
+        view = crawl.tab("Hreflang").filter(gui="Missing Return Links")
+        assert view.first()["Address"] == BASE + "/"
+        assert list(view.select("Address")) == [{"Address": BASE + "/"}]
+        assert crawl._backend.tab_counts(["Hreflang"], filters={"__gui__": "Missing Return Links"}) == {"Hreflang": 1}

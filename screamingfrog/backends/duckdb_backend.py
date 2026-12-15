@@ -422,6 +422,9 @@ class DuckDBBackend(CrawlBackend):
             return []
         filters = dict(filters or {})
         gui_filter = filters.pop("__gui__", None)
+        page_source = self._page_filter_source(tab_name, gui_filter)
+        if page_source is not None:
+            return page_source.tab_rows(tab_name, bounded_limit, filters={**filters, "__gui__": gui_filter})
         if self._is_links_core_tab(tab_name, gui_filter):
             source_backend = self.get_lazy_source_backend()
             if self._prefer_source_link_reads(source_backend) and hasattr(source_backend, "tab_rows"):
@@ -496,6 +499,9 @@ class DuckDBBackend(CrawlBackend):
 
         active_filters = dict(filters or {})
         gui_filter = active_filters.pop("__gui__", None)
+        page_source = self._page_filter_source(tab_name, gui_filter)
+        if page_source is not None:
+            return page_source.tab_select(tab_name, selected, filters={**active_filters, "__gui__": gui_filter}, limit=bounded_limit)
         if self._is_links_core_tab(tab_name, gui_filter):
             source_backend = self.get_lazy_source_backend()
             if self._prefer_source_link_reads(source_backend) and hasattr(source_backend, "tab_select"):
@@ -809,6 +815,8 @@ class DuckDBBackend(CrawlBackend):
     ) -> Optional[tuple[str, list[Any]]]:
         active_filters = dict(filters or {})
         gui_filter = active_filters.pop("__gui__", None)
+        if is_hreflang_page_filter(tab_name, gui_filter):
+            return None  # tab_count routes this to pages, not a cached link report.
         relation = _resolve_tab_relation(self.conn, tab_name, gui_filter, namespace=self.namespace)
         if not relation:
             relation = self._internal_basic_relation_for_tab_count(tab_name, gui_filter, active_filters)
