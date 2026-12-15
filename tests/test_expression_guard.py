@@ -27,11 +27,13 @@ from screamingfrog.backends.derby_backend import (
     _SQL_IDENTIFIERS_TO_IGNORE,
     _STRING_LITERAL_RE,
     _expression_references_absent_column,
+    _load_mapping,
 )
 
 _ROOT = Path(__file__).resolve().parents[1]
-_MAPPING: dict[str, list[dict]] = json.loads(
-    (_ROOT / "screamingfrog" / "resources" / "mapping.json").read_text(encoding="utf-8")
+# As the backends load it, so the shared expressions are checked too.
+_MAPPING: dict[str, list[dict]] = _load_mapping(
+    str(_ROOT / "screamingfrog" / "resources" / "mapping.json")
 )
 _SCHEMA: dict[str, frozenset[str]] = {
     table: frozenset(columns)
@@ -107,6 +109,9 @@ def test_no_ignored_word_is_a_real_column_without_a_reason() -> None:
         ("internal_all.csv", "Extractor 1 1"),
         ("all_inlinks.csv", "Rel"),
         ("all_outlinks.csv", "Rel"),
+        ("internal_all.csv", "Indexability"),
+        ("internal_all.csv", "Indexability Status"),
+        ("canonicals_all.csv", "HTTP Canonical"),
     ],
 )
 def test_columns_the_guard_used_to_drop_survive_a_real_schema(tab: str, column: str) -> None:

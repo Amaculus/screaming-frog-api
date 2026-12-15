@@ -6,7 +6,11 @@ from typing import Any
 
 import screamingfrog.backends.derby_backend as derby_backend
 from screamingfrog.backends.derby_backend import DerbyBackend, _iter_cursor_rows
+from screamingfrog.filters.population import population_sql
 
+
+_INTERNAL_TAB = " WHERE (APP.URLS.IS_INTERNAL = TRUE)"
+_HTML_TAB = f" WHERE ({population_sql('html')})"
 
 class _FakeCursor:
     def __init__(
@@ -503,7 +507,7 @@ def test_get_tab_materializes_derived_redirect_url_from_meta_and_headers() -> No
     ]
     assert cursor.executed_sql == (
         "SELECT ENCODED_URL, RESPONSE_CODE, NUM_METAREFRESH, META_FULL_URL_1, "
-        "META_FULL_URL_2, HTTP_RESPONSE_HEADER_COLLECTION FROM APP.URLS"
+        "META_FULL_URL_2, HTTP_RESPONSE_HEADER_COLLECTION FROM APP.URLS" + _INTERNAL_TAB
     )
 
 
@@ -539,7 +543,7 @@ def test_get_tab_materializes_folder_depth_from_encoded_url() -> None:
         {"Folder Depth": 1},
         {"Folder Depth": 2},
     ]
-    assert cursor.executed_sql == "SELECT ENCODED_URL FROM APP.URLS"
+    assert cursor.executed_sql == "SELECT ENCODED_URL FROM APP.URLS" + _INTERNAL_TAB
 
 
 def test_get_tab_materializes_pixel_widths_and_carbon_rating(monkeypatch: Any) -> None:
@@ -601,7 +605,7 @@ def test_get_tab_materializes_pixel_widths_and_carbon_rating(monkeypatch: Any) -
             "Carbon Rating": "B",
         },
     ]
-    assert cursor.executed_sql == "SELECT TITLE_1, META_NAME_1, META_CONTENT_1, CO2 FROM APP.URLS"
+    assert cursor.executed_sql == "SELECT TITLE_1, META_NAME_1, META_CONTENT_1, CO2 FROM APP.URLS" + _INTERNAL_TAB
 
 
 def test_get_structured_data_detail_tabs_filter_formats_and_validation_counts(
@@ -824,7 +828,7 @@ def test_get_tab_materializes_multi_row_custom_extraction_matches() -> None:
             "Extractor 2 2": "Two",
         }
     ]
-    assert main_cursor.executed_sql == "SELECT ENCODED_URL FROM APP.URLS"
+    assert main_cursor.executed_sql == "SELECT ENCODED_URL FROM APP.URLS" + _HTML_TAB
     assert extraction_cursor.executed_sql == (
         "SELECT EXTRACTOR_IDX, CAST(MATCHED AS LONG VARCHAR) AS MATCHED "
         "FROM APP.CUSTOM_EXTRACTION WHERE ENCODED_URL = ?"
@@ -1007,7 +1011,7 @@ def test_get_tab_fetches_chrome_console_supplementary_columns_by_encoded_url() -
             "JS Error": 5,
         }
     ]
-    assert main_cursor.executed_sql == "SELECT ENCODED_URL, ENCODED_URL, TITLE_1 FROM APP.URLS"
+    assert main_cursor.executed_sql == "SELECT ENCODED_URL, ENCODED_URL, TITLE_1 FROM APP.URLS" + _HTML_TAB
     assert console_cursor.executed_sql == (
         "SELECT ENCODED_URL, NUM_ERRORS FROM APP.CHROME_CONSOLE_DATA"
     )

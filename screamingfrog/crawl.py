@@ -3,7 +3,7 @@ from __future__ import annotations
 import importlib
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Iterator, Optional, Sequence
+from typing import Any, Iterable, Iterator, Mapping, Optional, Sequence
 from itertools import islice
 from urllib.parse import urljoin, urlsplit, urlunsplit
 import re
@@ -1560,7 +1560,7 @@ class Crawl:
             else:
                 export_tables = DEFAULT_DUCKDB_TABLES
                 export_tabs = DEFAULT_DUCKDB_TABS
-                export_helpers = ()
+                export_helpers = ("title_meta_issues",)
 
         return export_duckdb_from_backend(
             self._duckdb_export_backend(),
@@ -1744,6 +1744,9 @@ class Crawl:
         duckdb_rows = _duckdb_title_meta_audit(self)
         if duckdb_rows is not None:
             return duckdb_rows
+        return self._title_meta_rows()
+
+    def _title_meta_rows(self) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []
         for url in _iter_missing_titles(self):
             rows.append({"Address": url, "Issue": "Missing Title"})
@@ -3239,7 +3242,10 @@ def _duckdb_inlink_rows_for_report(
         if where_parts:
             sql = f"{sql} WHERE {' AND '.join(where_parts)}"
         try:
-            return [_shape_duckdb_inlink_row(row) for row in source_backend.sql(sql, query_params)]
+            return [
+                _shape_duckdb_inlink_row(row)
+                for row in _lowercase_rows(source_backend.sql(sql, query_params))
+            ]
         except Exception:
             pass
 
@@ -3460,7 +3466,9 @@ def _duckdb_broken_links_report(
             ORDER BY ENCODED_URL
         """
         try:
-            broken_pages = list(source_backend.sql(broken_pages_sql, [min_status, max_status]))
+            broken_pages = list(
+                _lowercase_rows(source_backend.sql(broken_pages_sql, [min_status, max_status]))
+            )
         except Exception:
             broken_pages = []
         else:
@@ -3495,7 +3503,9 @@ def _duckdb_broken_links_report(
                     ORDER BY d.ENCODED_URL, s.ENCODED_URL, l.LINK_TEXT
                 """
                 try:
-                    for row in source_backend.sql(inlinks_sql, ordered_addresses):
+                    for row in _lowercase_rows(
+                        source_backend.sql(inlinks_sql, ordered_addresses)
+                    ):
                         address = str(row.get("address") or row.get("Address") or "").strip()
                         report_row = pages_by_address.get(address)
                         if report_row is None:
@@ -3650,6 +3660,12 @@ def _duckdb_broken_links_report(
     return [pages_by_address[address] for address in ordered_addresses]
 
 
+def _lowercase_rows(rows: Iterable[Mapping[str, Any]]) -> Iterator[dict[str, Any]]:
+    """Source SQL rows by lower-case name: Derby and SQLite report upper case."""
+    for row in rows:
+        yield {str(key).lower(): value for key, value in row.items()}
+
+
 def _duckdb_summary(crawl: Crawl) -> dict[str, Any] | None:
     backend = getattr(crawl, "_backend", None)
     if not isinstance(backend, DuckDBBackend):
@@ -3663,7 +3679,7 @@ def _duckdb_summary(crawl: Crawl) -> dict[str, Any] | None:
             pages = 0
         try:
             broken_pages_row = next(
-                source_backend.sql(
+                _lowercase_rows(source_backend.sql(
                     """
                     SELECT COUNT(*) AS count
                     FROM APP.URLS
@@ -3671,7 +3687,7 @@ def _duckdb_summary(crawl: Crawl) -> dict[str, Any] | None:
                       AND RESPONSE_CODE BETWEEN ? AND ?
                     """,
                     [400, 599],
-                ),
+                )),
                 None,
             )
             broken_pages = _safe_int((broken_pages_row or {}).get("count")) or 0
@@ -3683,7 +3699,7 @@ def _duckdb_summary(crawl: Crawl) -> dict[str, Any] | None:
             non_indexable_pages = 0
         try:
             broken_inlinks_row = next(
-                source_backend.sql(
+                _lowercase_rows(source_backend.sql(
                     """
                     SELECT COUNT(*) AS count
                     FROM APP.LINKS l
@@ -3692,7 +3708,7 @@ def _duckdb_summary(crawl: Crawl) -> dict[str, Any] | None:
                     WHERE u.RESPONSE_CODE BETWEEN ? AND ?
                     """,
                     [400, 599],
-                ),
+                )),
                 None,
             )
             broken_inlinks = _safe_int((broken_inlinks_row or {}).get("count")) or 0
@@ -3700,13 +3716,13 @@ def _duckdb_summary(crawl: Crawl) -> dict[str, Any] | None:
             broken_inlinks = 0
         try:
             nofollow_row = next(
-                source_backend.sql(
+                _lowercase_rows(source_backend.sql(
                     """
                     SELECT COUNT(*) AS count
                     FROM APP.LINKS
                     WHERE COALESCE(NOFOLLOW, FALSE) = TRUE
                     """
-                ),
+                )),
                 None,
             )
             nofollow_inlinks = _safe_int((nofollow_row or {}).get("count")) or 0
@@ -3714,7 +3730,7 @@ def _duckdb_summary(crawl: Crawl) -> dict[str, Any] | None:
             nofollow_inlinks = 0
         try:
             orphan_row = next(
-                source_backend.sql(
+                _lowercase_rows(source_backend.sql(
                     """
                     SELECT COUNT(*) AS count
                     FROM APP.URLS u
@@ -3731,7 +3747,7 @@ def _duckdb_summary(crawl: Crawl) -> dict[str, Any] | None:
                     WHERE u.IS_INTERNAL = TRUE
                       AND COALESCE(incoming.inlinks, 0) = 0
                     """
-                ),
+                )),
                 None,
             )
             orphan_pages = _safe_int((orphan_row or {}).get("count")) or 0
@@ -4025,10 +4041,30 @@ def _duckdb_indexability_audit(crawl: Crawl) -> list[dict[str, Any]] | None:
     ]
 
 
+def _follows_filter_rules(backend: Any) -> bool:
+    """Whether the backend reads a crawl database, with the Spider's filters."""
+    if isinstance(backend, HybridBackend):
+        backend = backend._primary
+    return isinstance(backend, DerbyBackend)
+
+
 def _duckdb_title_meta_audit(crawl: Crawl) -> list[dict[str, Any]] | None:
+    """The rows the "Missing" filters list, as on a direct read of the crawl.
+
+    With the crawl as source the filters answer; without it, the rows the export
+    stored. A cache that has neither is judged on the columns it holds.
+    """
     backend = getattr(crawl, "_backend", None)
     if not isinstance(backend, DuckDBBackend):
         return None
+
+    source_backend = _duckdb_source_backend(backend)
+    if source_backend is not None and _follows_filter_rules(source_backend):
+        return Crawl(source_backend)._title_meta_rows()
+    if source_backend is None:
+        relation = backend.ensure_helper_relation("title_meta_issues")
+        if relation:
+            return [dict(row) for row in iter_relation_rows(backend.conn, relation)]
 
     projected = _duckdb_projected_page_rows(
         backend,

@@ -89,6 +89,8 @@ def translate_sql(query: str) -> str:
         text = re.sub(r"\bOFFSET\s+(\d+)\s+ROWS?\b", r"LIMIT -1 OFFSET \1", text, flags=re.I)
         text = re.sub(r"\bFETCH\s+(?:FIRST|NEXT)\s+(\d+|\?)\s+ROWS?\s+ONLY\b", r"LIMIT \1", text, flags=re.I)
         text = re.sub(r"\bFETCH\s+(?:FIRST|NEXT)\s+ROW\s+ONLY\b", "LIMIT 1", text, flags=re.I)
+        # Derby (and the Spider) count UTF-16 units; SQLite's LENGTH counts code points.
+        text = re.sub(r"\bLENGTH\s*\(", "SF_LENGTH(", text, flags=re.I)
         # SQLite NUMERIC affinity would truncate integer/integer division.
         text = re.sub(r"\bDECIMAL\s*\(\s*\d+\s*,\s*\d+\s*\)", "REAL", text, flags=re.I)
         parts[i] = text
@@ -143,6 +145,15 @@ class SQLiteCursor:
         self.cursor.close()
 
 
+def _utf16_length(value):
+    if value is None:
+        return None
+    if isinstance(value, bytes):
+        return len(value)
+    text = str(value)
+    return len(text) if text.isascii() else len(text.encode("utf-16-le", "surrogatepass")) // 2
+
+
 class SQLiteConnection:
     def __init__(self, path: Path):
         # Consumers read one crawl from a worker pool, serialised by their own
@@ -152,6 +163,7 @@ class SQLiteConnection:
             path.resolve().as_uri() + "?mode=ro", uri=True, check_same_thread=False
         )
         self.connection.execute("PRAGMA query_only=ON")
+        self.connection.create_function("SF_LENGTH", 1, _utf16_length, deterministic=True)
 
     def cursor(self):
         return SQLiteCursor(self.connection.cursor())

@@ -9,12 +9,17 @@ def register_structured_data_filters() -> None:
         "AND LENGTH(SERIALISED_STRUCTURED_DATA) > 0"
     )
     filters = [
-        FilterDef(name="All", tab="Structured Data", description="All structured data entries."),
+        FilterDef(
+            name="All",
+            tab="Structured Data",
+            description="All structured data entries.",
+        ),
         FilterDef(
             name="Contains Structured Data",
             tab="Structured Data",
             description="URLs with structured data.",
             sql_where=has_structured_data,
+            population="html",
         ),
         FilterDef(
             name="Missing",
@@ -24,6 +29,9 @@ def register_structured_data_filters() -> None:
                 "SERIALISED_STRUCTURED_DATA IS NULL "
                 "OR LENGTH(SERIALISED_STRUCTURED_DATA) = 0"
             ),
+            population="html",
+            indexable_only=True,
+            needs_structured_data=True,
         ),
         FilterDef(
             name="Validation Errors",
@@ -74,6 +82,7 @@ def register_structured_data_filters() -> None:
             sql_where=has_structured_data,
             blob_column="SERIALISED_STRUCTURED_DATA",
             blob_pattern=b"MICRODATA",
+            population="html",
         ),
         FilterDef(
             name="JSON-LD URLs",
@@ -82,6 +91,7 @@ def register_structured_data_filters() -> None:
             sql_where=has_structured_data,
             blob_column="SERIALISED_STRUCTURED_DATA",
             blob_pattern=b"JSONLD",
+            population="html",
         ),
         FilterDef(
             name="RDFa URLs",

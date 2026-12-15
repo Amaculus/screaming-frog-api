@@ -10,12 +10,14 @@ def register_image_filters() -> None:
             tab="Images",
             description="All image URLs.",
             sql_where="CONTENT_TYPE LIKE 'image/%'",
+            population="image",
         ),
         FilterDef(
             name="Over X KB",
             tab="Images",
             description="Images over 100KB (approx via PAGE_SIZE).",
             sql_where="CONTENT_TYPE LIKE 'image/%' AND PAGE_SIZE > 102400",
+            population="image",
         ),
         FilterDef(
             name="Missing Alt Text",
@@ -25,6 +27,7 @@ def register_image_filters() -> None:
             join_table="APP.MISSING_ALT_TEXT_TRACKER",
             join_on="APP.URLS.ENCODED_URL = j.ENCODED_URL",
             join_type="INNER",
+            population="image_target",
         ),
         FilterDef(
             name="Missing Alt Attribute",
@@ -34,6 +37,7 @@ def register_image_filters() -> None:
             join_table="APP.MISSING_ALT_ATTRIBUTE_TRACKER",
             join_on="APP.URLS.ENCODED_URL = j.ENCODED_URL",
             join_type="INNER",
+            population="image_target",
         ),
         FilterDef(
             name="Alt Text Over X Characters",
@@ -43,6 +47,7 @@ def register_image_filters() -> None:
             join_table="APP.ALT_TEXT_OVER_X_CHARACTERS_TRACKER",
             join_on="APP.URLS.ENCODED_URL = j.ENCODED_URL",
             join_type="INNER",
+            population="image_target",
         ),
         FilterDef(
             name="Background Images",
@@ -80,6 +85,7 @@ def register_image_filters() -> None:
             join_table="APP.MISSING_SIZE_ATTRIBUTES",
             join_on="APP.URLS.ENCODED_URL = j.ENCODED_URL",
             join_type="INNER",
+            population="image_target",
         ),
     ]
 

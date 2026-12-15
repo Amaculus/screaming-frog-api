@@ -33,6 +33,7 @@ DEFAULT_DUCKDB_HELPERS: tuple[str, ...] = (
     "redirect_edges",
     "canonical_edges",
     "chain_inlinks",
+    "title_meta_issues",
 )
 # Bump when the SHAPE or the VALUES a helper produces change, so cached
 # sidecars rebuild instead of serving stale rows.
@@ -42,7 +43,9 @@ DEFAULT_DUCKDB_HELPERS: tuple[str, ...] = (
 #   4: "Indexability" is Non-Indexable for every non-2xx response, with the
 #      status "Redirected", "Client Error", "Server Error" or "No Response".
 #      Before this, a 301 or a 404 read as Indexable.
-DUCKDB_HELPER_SCHEMA_VERSION = 4
+#   5: canonicalised, meta-refreshed and "none" pages are Non-Indexable too, and
+#      the blocked status reads "Blocked by robots.txt".
+DUCKDB_HELPER_SCHEMA_VERSION = 5
 DUCKDB_HELPER_SCHEMA_VERSIONS: dict[str, int] = {
     "internal_basic": DUCKDB_HELPER_SCHEMA_VERSION,
     "internal_common": DUCKDB_HELPER_SCHEMA_VERSION,
@@ -51,6 +54,7 @@ DUCKDB_HELPER_SCHEMA_VERSIONS: dict[str, int] = {
     "redirect_edges": DUCKDB_HELPER_SCHEMA_VERSION,
     "canonical_edges": DUCKDB_HELPER_SCHEMA_VERSION,
     "chain_inlinks": DUCKDB_HELPER_SCHEMA_VERSION,
+    "title_meta_issues": DUCKDB_HELPER_SCHEMA_VERSION,
 }
 # Cached TAB relations (sf_tab_*) carry their own version. Helper versioning
 # alone is not enough: a mapping change alters the values extracted into a
@@ -65,7 +69,9 @@ DUCKDB_HELPER_SCHEMA_VERSIONS: dict[str, int] = {
 #      every non-2xx response (see DUCKDB_HELPER_SCHEMA_VERSION 4), and the
 #      columns the absent-column guard used to drop (custom extractions, link
 #      "Rel", hreflang slot 2), which were cached as NULL.
-DUCKDB_EXPORT_SCHEMA_VERSION = 3
+#   4: tabs and filters list the URLs the Spider's tabs list, and the hreflang
+#      tabs carry every annotation slot.
+DUCKDB_EXPORT_SCHEMA_VERSION = 4
 _LINKS_CORE_TABS: frozenset[str] = frozenset({"all_inlinks.csv", "all_outlinks.csv"})
 _CHAIN_TABS: frozenset[str] = frozenset(
     {"redirect_chains.csv", "canonical_chains.csv", "redirect_and_canonical_chains.csv"}
@@ -486,6 +492,14 @@ def export_duckdb_from_backend(
             ("tab", _normalize_export_name("tab", tab_name)) for tab_name in materialized_tabs
         )
         requested_helpers = tuple(dict.fromkeys(helper_names))
+        if "title_meta_issues" in requested_helpers:
+            from screamingfrog.crawl import _follows_filter_rules
+
+            if not _follows_filter_rules(backend):
+                # Another source cannot say which pages the filters list.
+                requested_helpers = tuple(
+                    name for name in requested_helpers if name != "title_meta_issues"
+                )
         materialization_helpers = _helpers_needed_for_tab_exports(materialized_tabs, requested_helpers)
         if existing and mode == "skip":
             return target
@@ -1030,11 +1044,13 @@ def _write_helper_relations_from_backend(
 
     from screamingfrog.backends.duckdb_backend import (
         _CHAIN_HELPER_SCHEMAS,
+        _TITLE_META_SCHEMA,
         _build_chain_helper_bundle_from_source,
         _create_empty_helper_relation,
         _iter_internal_basic_rows_from_source,
         _iter_internal_common_rows_from_source,
         _iter_links_core_rows_from_source,
+        _iter_title_meta_rows_from_source,
     )
 
     normalized = tuple(dict.fromkeys(str(name).strip().lower() for name in helper_names if str(name).strip()))
@@ -1143,6 +1159,12 @@ def _write_helper_relations_from_backend(
             rows = _iter_links_core_rows_from_source(backend)
             if not _write_relation(conn, relation_name, rows):
                 _create_empty_helper_relation(conn, relation_name, links_core_schema)
+            _store_helper_metadata(conn, helper_name, relation_name, namespace=namespace)
+            continue
+        if helper_name == "title_meta_issues":
+            rows = _iter_title_meta_rows_from_source(backend)
+            if not _write_relation(conn, relation_name, rows):
+                _create_empty_helper_relation(conn, relation_name, _TITLE_META_SCHEMA)
             _store_helper_metadata(conn, helper_name, relation_name, namespace=namespace)
             continue
         if helper_name in _CHAIN_HELPER_SCHEMAS:

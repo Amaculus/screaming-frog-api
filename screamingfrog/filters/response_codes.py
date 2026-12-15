@@ -3,6 +3,13 @@ from __future__ import annotations
 from screamingfrog.filters.registry import FilterDef, register_filter
 
 
+# URLs blocked by robots.txt were not requested; the Spider lists them apart.
+_NO_RESPONSE = (
+    "(RESPONSE_CODE IS NULL OR RESPONSE_CODE = 0) AND (BLOCKED_BY_ROBOTS_TXT IS NULL "
+    "OR LOWER(CAST(BLOCKED_BY_ROBOTS_TXT AS VARCHAR(10))) IN ('0','false'))"
+)
+
+
 def register_response_code_filters() -> None:
     filters = [
         FilterDef(
@@ -28,7 +35,7 @@ def register_response_code_filters() -> None:
             name="No Response",
             tab="Response Codes",
             description="No response received.",
-            sql_where="RESPONSE_CODE IS NULL OR RESPONSE_CODE = 0",
+            sql_where=_NO_RESPONSE,
             columns=["Status Code"],
         ),
         FilterDef(
@@ -94,7 +101,7 @@ def register_response_code_filters() -> None:
             name="Internal No Response",
             tab="Response Codes",
             description="Internal URLs with no response.",
-            sql_where="IS_INTERNAL = 1 AND (RESPONSE_CODE IS NULL OR RESPONSE_CODE = 0)",
+            sql_where=f"IS_INTERNAL = 1 AND {_NO_RESPONSE}",
         ),
         FilterDef(
             name="Internal Success (2xx)",
@@ -165,7 +172,7 @@ def register_response_code_filters() -> None:
             name="External No Response",
             tab="Response Codes",
             description="External URLs with no response.",
-            sql_where="IS_INTERNAL = 0 AND (RESPONSE_CODE IS NULL OR RESPONSE_CODE = 0)",
+            sql_where=f"IS_INTERNAL = 0 AND {_NO_RESPONSE}",
         ),
         FilterDef(
             name="External Success (2xx)",

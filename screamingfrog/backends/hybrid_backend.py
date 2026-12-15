@@ -275,7 +275,7 @@ def _gui_filter_supported(tab_name: str, gui_filter: Any) -> bool:
     filt = get_filter(tab_name, name)
     if not filt:
         return False
-    if filt.sql_where or filt.join_table:
+    if filt.sql_where or filt.join_table or filt.duplicate:
         return True
     return normalize_name(filt.name) == "all"
 

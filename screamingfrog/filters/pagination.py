@@ -7,12 +7,12 @@ def register_pagination_filters() -> None:
     has_next = (
         "EXISTS (SELECT 1 FROM APP.LINKS l "
         "JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID "
-        "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 10)"
+        "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (10, 11))"
     )
     has_prev = (
         "EXISTS (SELECT 1 FROM APP.LINKS l "
         "JOIN APP.UNIQUE_URLS s ON l.SRC_ID = s.ID "
-        "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE = 8)"
+        "WHERE s.ENCODED_URL = APP.URLS.ENCODED_URL AND l.LINK_TYPE IN (8, 9))"
     )
     has_pagination = f"({has_next} OR {has_prev})"
     has_multiple = (
@@ -54,24 +54,31 @@ def register_pagination_filters() -> None:
     )
 
     filters = [
-        FilterDef(name="All", tab="Pagination", description="All pagination entries."),
+        FilterDef(
+            name="All",
+            tab="Pagination",
+            description="All pagination entries.",
+        ),
         FilterDef(
             name="Contains Pagination",
             tab="Pagination",
             description="Contains rel=next/prev pagination links.",
             sql_where=has_pagination,
+            population="html",
         ),
         FilterDef(
             name="First Page",
             tab="Pagination",
             description="First page in pagination series (has next, no prev).",
             sql_where=f"{has_next} AND NOT {has_prev}",
+            population="html",
         ),
         FilterDef(
             name="Paginated 2+ Pages",
             tab="Pagination",
-            description="Pagination with 2+ pages (rel next/prev).",
-            sql_where=has_pagination,
+            description="A page of a series after the first (it names a previous page).",
+            sql_where=has_prev,
+            population="html",
         ),
         FilterDef(
             name="Pagination URL Not in Anchor Tag",

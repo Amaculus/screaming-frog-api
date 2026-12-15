@@ -108,7 +108,8 @@ def test_lazy_duckdb_and_database_id(native_project, archive, tmp_path):
         assert isinstance(crawl._backend, DuckDBBackend)
         assert len(list(crawl.internal)) == 3
         assert len(list(crawl._backend.get_outlinks("https://example.test/"))) == 1
-        assert len(list(crawl._backend.get_tab("page_titles_all"))) == 3
+        # the 301 page is not in the Page Titles tab
+        assert len(list(crawl._backend.get_tab("page_titles_all"))) == 2
     with Crawl.from_db_id(native_project.name, project_root=str(native_project.parent), backend="sqlite", csv_fallback=False) as crawl:
         assert len(list(crawl.internal)) == 3
 
@@ -355,11 +356,11 @@ def test_scanner_falls_back_for_mixed_sqlite_types(native_project, tmp_path):
 def test_deferred_namespace_projections_and_warm_cache(archive, tmp_path):
     with Crawl.load(str(archive), duckdb_path=str(tmp_path / "named.duckdb"),
                     duckdb_namespace="crawl_a", csv_fallback=False) as crawl:
-        assert crawl.tab_counts(["internal_all", "page_titles_all"]) == {"internal_all": 3, "page_titles_all": 3}
+        assert crawl.tab_counts(["internal_all", "page_titles_all"]) == {"internal_all": 3, "page_titles_all": 2}
         assert crawl.tab("internal_all").select("Address").first()["Address"]
         assert crawl.internal.filter(status_code=301).count() == 1
         crawl.warm_cache(tabs=["page_titles_all"])
-        assert crawl.tab_count("page_titles_all") == 3
+        assert crawl.tab_count("page_titles_all") == 2
         assert crawl._backend.namespace == "crawl_a"
 
 
