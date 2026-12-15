@@ -6380,7 +6380,7 @@ def _decode_structured_data_blob(blob: Any) -> tuple[list[dict[str, Any]], int]:
     failures = 0
 
     def add(format_key: Optional[str], text: str) -> None:
-        signature = (format_key, text[:256])
+        signature = (format_key, text)
         if signature in seen:
             return
         seen.add(signature)

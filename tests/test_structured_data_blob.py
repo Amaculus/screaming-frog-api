@@ -188,3 +188,16 @@ def test_the_summary_tab_reports_decode_errors_per_url() -> None:
     # An undecodable blob is not a page without structured data.
     assert missing == ["https://example.com/none/"]
     conn.close()
+
+
+def test_documents_sharing_a_prefix_keep_their_distinct_types():
+    prefix = b'<https://example.test/> <https://schema.org/name> "' + b'x' * 300 + b'" .\n'
+    first = prefix + _ntriples(["Organization"])
+    second = prefix + _ntriples(["Product"])
+    blocks, failures = _decode_structured_data_blob(
+        _java_blob([("JSONLD", first), ("JSONLD", second)])
+    )
+    assert failures == 0
+    assert len(blocks) == 2
+    assert "Organization" in blocks[0]["text"]
+    assert "Product" in blocks[1]["text"]
